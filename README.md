@@ -4,7 +4,10 @@ A New Online Movie Streaming App
 
 ## Getting Started
 
-This project is a starting point for a Flutter application.
+This is a Mobile App project which uses Youtube official Copyright standards
+The process are optimized using Isolate
+The project uses debouncer
+The loading is properly optimzed using Pagination and shimmer loadings
 
 A few resources to get you started if this is your first Flutter project:
 
