@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'dart:async';
+import 'dart:ui' show ImageFilter;
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:provider/provider.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -11,8 +14,328 @@ import '../widgets/movie_detail/similar_movies_section.dart';
 import '../widgets/optimized_network_image.dart';
 import 'package:movie_hub/presentation/providers/watched_movie_provider.dart';
 import '../widgets/rating_widget.dart';
-import '../widgets/fullscreen_video_player.dart';  // 👈 NEW IMPORT
-import 'package:movie_hub/core/utils/youtube_helper.dart';// 👈 Import YouTube helper
+import '../widgets/fullscreen_video_player.dart';
+import 'package:movie_hub/core/utils/youtube_helper.dart';
+
+import 'home_screen.dart';
+
+// ─────────────────────────────────────────────────────────────────────────────
+// INTERNET CONNECTION SERVICE - SAME AS HOME SCREEN
+// ─────────────────────────────────────────────────────────────────────────────
+
+class InternetConnectionService {
+  static final InternetConnectionService _instance = InternetConnectionService._internal();
+  factory InternetConnectionService() => _instance;
+  InternetConnectionService._internal();
+
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<ConnectivityResult>? _subscription;
+  bool _dialogDismissed = false;
+  bool _isDialogShowing = false;
+  BuildContext? _dialogContext;
+
+  void startMonitoring(Function(bool isConnected) onConnectionChange, BuildContext context) {
+    _subscription?.cancel();
+    _subscription = _connectivity.onConnectivityChanged.listen((ConnectivityResult result) {
+      final bool isConnected = result != ConnectivityResult.none;
+      onConnectionChange(isConnected);
+
+      if (!isConnected && !_dialogDismissed && !_isDialogShowing && mounted(context)) {
+        _showNoInternetDialog(context);
+      } else if (isConnected) {
+        _dialogDismissed = false;
+        if (_isDialogShowing && _dialogContext != null && mounted(_dialogContext!)) {
+          Navigator.of(_dialogContext!).pop();
+          _isDialogShowing = false;
+          _dialogContext = null;
+          if (mounted(context)) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: const Row(
+                  children: [
+                    Icon(Icons.wifi, color: Colors.white, size: 20),
+                    SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        'Internet connection restored!',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                backgroundColor: Colors.green,
+                behavior: SnackBarBehavior.floating,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                duration: const Duration(seconds: 3),
+              ),
+            );
+          }
+        }
+      }
+    });
+
+    _checkInitialConnection(context);
+  }
+
+  Future<void> _checkInitialConnection(BuildContext context) async {
+    final ConnectivityResult result = await _connectivity.checkConnectivity();
+    final bool isConnected = result != ConnectivityResult.none;
+
+    if (!isConnected && !_dialogDismissed && !_isDialogShowing && mounted(context)) {
+      _showNoInternetDialog(context);
+    }
+  }
+
+  void _showNoInternetDialog(BuildContext context) {
+    _isDialogShowing = true;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      barrierColor: Colors.black.withValues(alpha: 0.3),
+      builder: (dialogContext) {
+        _dialogContext = dialogContext;
+        return _NoInternetDialog(
+          onDismiss: () {
+            _dialogDismissed = true;
+            _isDialogShowing = false;
+            _dialogContext = null;
+          },
+        );
+      },
+    );
+  }
+
+  bool mounted(BuildContext context) {
+    try {
+      return context.mounted;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  void dispose() {
+    _subscription?.cancel();
+    _dialogContext = null;
+  }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// NO INTERNET DIALOG - SAME AS HOME SCREEN
+// ─────────────────────────────────────────────────────────────────────────────
+
+class _NoInternetDialog extends StatelessWidget {
+  final VoidCallback onDismiss;
+
+  const _NoInternetDialog({required this.onDismiss});
+
+  @override
+  Widget build(BuildContext context) {
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final primaryColor = isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
+
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+      alignment: Alignment.center,
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 400),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Positioned.fill(
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(
+                      sigmaX: isDarkMode ? 15 : 10,
+                      sigmaY: isDarkMode ? 15 : 10,
+                    ),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: isDarkMode
+                              ? [
+                            Colors.grey[900]!.withValues(alpha: 0.45),
+                            Colors.black.withValues(alpha: 0.55),
+                          ]
+                              : [
+                            Colors.white.withValues(alpha: 0.25),
+                            Colors.grey[100]!.withValues(alpha: 0.35),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(24),
+                    border: Border.all(
+                      color: primaryColor.withValues(alpha: 0.3),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.3),
+                        blurRadius: 20,
+                        spreadRadius: 5,
+                      ),
+                    ],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          TweenAnimationBuilder(
+                            tween: Tween<double>(begin: 0, end: 1),
+                            duration: const Duration(milliseconds: 500),
+                            curve: Curves.elasticOut,
+                            builder: (context, value, child) {
+                              return Transform.scale(
+                                scale: value,
+                                child: Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      colors: [
+                                        primaryColor.withValues(alpha: 0.2),
+                                        primaryColor.withValues(alpha: 0.05),
+                                      ],
+                                    ),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    Icons.wifi_off_rounded,
+                                    size: 60,
+                                    color: primaryColor,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                          const SizedBox(height: 20),
+                          Text(
+                            'No Internet Connection',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: isDarkMode ? Colors.white : Colors.black87,
+                              letterSpacing: 0.5,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'Please check your internet connection and try again.',
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: isDarkMode ? Colors.grey[400] : Colors.black87,
+                              height: 1.4,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 24),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextButton(
+                                  onPressed: () {
+                                    Navigator.of(context).pop();
+                                    onDismiss();
+                                  },
+                                  style: TextButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                      side: BorderSide(
+                                        color: primaryColor.withValues(alpha: 0.5),
+                                        width: 1,
+                                      ),
+                                    ),
+                                  ),
+                                  child: Text(
+                                    'Dismiss',
+                                    style: TextStyle(
+                                      color: isDarkMode ? Colors.grey[400] : Colors.black87,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: ElevatedButton(
+                                  onPressed: () async {
+                                    final ConnectivityResult result = await Connectivity().checkConnectivity();
+                                    final bool isConnected = result != ConnectivityResult.none;
+
+                                    if (isConnected) {
+                                      Navigator.of(context).pop();
+                                      onDismiss();
+                                    } else {
+                                      if (context.mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(
+                                            content: const Text(
+                                              'Still no internet connection',
+                                              style: TextStyle(
+                                                color: Colors.white,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            backgroundColor: isDarkMode ? Colors.red[900] : Colors.red,
+                                            behavior: SnackBarBehavior.floating,
+                                            shape: RoundedRectangleBorder(
+                                              borderRadius: BorderRadius.circular(10),
+                                            ),
+                                            duration: const Duration(seconds: 2),
+                                          ),
+                                        );
+                                      }
+                                    }
+                                  },
+                                  style: ElevatedButton.styleFrom(
+                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    backgroundColor: primaryColor,
+                                    foregroundColor: Colors.white,
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    elevation: 2,
+                                  ),
+                                  child: const Text(
+                                    'Try Again',
+                                    style: TextStyle(fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class MovieDetailScreen extends StatefulWidget {
   final MovieModel movie;
@@ -35,15 +358,16 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
   bool _captionsEnabled = true;
   String? _currentVideoId;
 
-  // Double-tap skip state
   String _skipIndicator = '';
   bool _showSkipIndicator = false;
 
-  // Watched tracking variables
   DateTime? _watchStartTime;
   Duration _accumulatedWatchTime = Duration.zero;
   bool _isMovieMarkedAsWatched = false;
   static const Duration _watchThreshold = Duration(hours: 1);
+
+  // ── Internet monitoring ────────────────────────────────────────────────────
+  final InternetConnectionService _internetService = InternetConnectionService();
 
   late AnimationController _favoriteAnimationController;
   late AnimationController _watchlistAnimationController;
@@ -62,6 +386,20 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
     _loadSimilarMovies();
     _initializeAnimations();
     _captionsEnabledNotifier = ValueNotifier<bool>(_captionsEnabled);
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startInternetMonitoring();
+    });
+  }
+
+  void _startInternetMonitoring() {
+    _internetService.startMonitoring((isConnected) {
+      if (isConnected && mounted) {
+        if (_similarMovies.isEmpty) {
+          _loadSimilarMovies();
+        }
+      }
+    }, context);
   }
 
   void _initializeAnimations() {
@@ -154,8 +492,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
     if (_watchStartTime != null) {
       _accumulatedWatchTime += DateTime.now().difference(_watchStartTime!);
       _watchStartTime = null;
-      debugPrint(
-          '⏱️ Accumulated watch time: ${_accumulatedWatchTime.inMinutes} minutes');
+      debugPrint('⏱️ Accumulated watch time: ${_accumulatedWatchTime.inMinutes} minutes');
     }
     _checkAndMarkAsWatched();
   }
@@ -164,8 +501,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
     if (_isMovieMarkedAsWatched) return;
 
     final totalWatchTime = _accumulatedWatchTime;
-    debugPrint(
-        '⏱️ Total watch time: ${totalWatchTime.inMinutes} minutes / ${_watchThreshold.inMinutes} minutes threshold');
+    debugPrint('⏱️ Total watch time: ${totalWatchTime.inMinutes} minutes / ${_watchThreshold.inMinutes} minutes threshold');
 
     if (totalWatchTime >= _watchThreshold) {
       _markMovieAsWatched();
@@ -180,10 +516,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
     final movieProvider = context.read<MovieProvider>();
 
     final rawDuration = _youtubeController?.value.metaData.duration;
-    final totalDuration =
-    (rawDuration == null || rawDuration == Duration.zero)
-        ? null
-        : rawDuration;
+    final totalDuration = (rawDuration == null || rawDuration == Duration.zero) ? null : rawDuration;
 
     await watchedProvider.addOrUpdateWatchedMovie(
       movieId: widget.movie.id,
@@ -193,8 +526,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
 
     movieProvider.refreshRecommendationsFromWatchHistory();
 
-    debugPrint(
-        '✅ Movie marked as watched: ${widget.movie.title} (${_accumulatedWatchTime.inMinutes} minutes watched)');
+    debugPrint('✅ Movie marked as watched: ${widget.movie.title} (${_accumulatedWatchTime.inMinutes} minutes watched)');
   }
 
   @override
@@ -217,13 +549,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
     });
     _captionsEnabledNotifier.value = _captionsEnabled;
 
-    // load() reloads the video at the given position without full controller disposal
     _youtubeController!.load(
       _currentVideoId!,
       startAt: currentPosition.inSeconds,
     );
 
-    // If video wasn't playing before toggle, pause immediately after load
     if (!wasPlaying) {
       Future.microtask(() => _youtubeController?.pause());
     }
@@ -253,26 +583,23 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
     );
   }
 
-  // 👇 UPDATED: Now uses the new FullscreenVideoPlayer
   void _enterFullScreen() {
     if (_youtubeController == null || _currentVideoId == null) return;
 
     final startAt = _youtubeController!.value.position;
     final wasPlaying = _youtubeController!.value.isPlaying;
 
-    // Pause parent to prevent double audio while fullscreen is open
     _youtubeController!.pause();
 
     Navigator.push(
       context,
       PageRouteBuilder(
-        pageBuilder: (context, animation, secondaryAnimation) =>
-            FullscreenVideoPlayer(  // 👈 Using the new player
-              videoId: _currentVideoId!,
-              startAt: startAt,
-              isPlaying: wasPlaying,
-              movieTitle: widget.movie.title,
-            ),
+        pageBuilder: (context, animation, secondaryAnimation) => FullscreenVideoPlayer(
+          videoId: _currentVideoId!,
+          startAt: startAt,
+          isPlaying: wasPlaying,
+          movieTitle: widget.movie.title,
+        ),
         transitionDuration: const Duration(milliseconds: 300),
         transitionsBuilder: (context, animation, secondaryAnimation, child) {
           return FadeTransition(opacity: animation, child: child);
@@ -344,8 +671,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
   Future<void> _loadSimilarMovies() async {
     try {
       final movieProvider = context.read<MovieProvider>();
-      final similarMovies =
-      await movieProvider.getSimilarMovies(widget.movie.id);
+      final similarMovies = await movieProvider.getSimilarMovies(widget.movie.id);
 
       if (mounted) {
         setState(() {
@@ -376,6 +702,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
     _watchlistAnimationController.dispose();
     _skipAnimationController.dispose();
     _captionsEnabledNotifier.dispose();
+    _internetService.dispose();
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
       DeviceOrientation.portraitDown,
@@ -401,17 +728,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
                   _buildNoVideoPlaceholder(isDarkMode),
                   _buildMovieInfo(),
                   _buildActionButtons(),
-                  Divider(
-                      height: 1,
-                      color: isDarkMode
-                          ? Colors.grey[800]
-                          : Colors.grey[300]),
+                  Divider(height: 1, color: isDarkMode ? Colors.grey[800] : Colors.grey[300]),
                   _buildCastList(),
-                  Divider(
-                      height: 1,
-                      color: isDarkMode
-                          ? Colors.grey[800]
-                          : Colors.grey[300]),
+                  Divider(height: 1, color: isDarkMode ? Colors.grey[800] : Colors.grey[300]),
                   _buildDescription(),
                   const SizedBox(height: 20),
                   SimilarMoviesSection(
@@ -438,7 +757,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Video player section
                     Stack(
                       children: [
                         AspectRatio(
@@ -448,16 +766,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
                               YoutubePlayer(
                                 controller: _youtubeController!,
                                 showVideoProgressIndicator: true,
-                                progressIndicatorColor: isDarkMode
-                                    ? AppColors.darkPrimary
-                                    : AppColors.lightPrimary,
+                                progressIndicatorColor: isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary,
                                 progressColors: ProgressBarColors(
-                                  playedColor: isDarkMode
-                                      ? AppColors.darkPrimary
-                                      : AppColors.lightPrimary,
-                                  handleColor: isDarkMode
-                                      ? AppColors.darkSecondary
-                                      : AppColors.lightSecondary,
+                                  playedColor: isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary,
+                                  handleColor: isDarkMode ? AppColors.darkSecondary : AppColors.lightSecondary,
                                   bufferedColor: const Color(0xFF81C784),
                                 ),
                                 bottomActions: [
@@ -469,23 +781,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
                                     builder: (context, enabled, _) {
                                       return IconButton(
                                         icon: Icon(
-                                          enabled
-                                              ? Icons.closed_caption
-                                              : Icons.closed_caption_off,
-                                          color: enabled
-                                              ? (isDarkMode
-                                              ? AppColors.darkPrimary
-                                              : AppColors.lightPrimary)
-                                              : Colors.grey,
+                                          enabled ? Icons.closed_caption : Icons.closed_caption_off,
+                                          color: enabled ? (isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary) : Colors.grey,
                                         ),
                                         onPressed: _toggleCaptions,
-                                        tooltip: enabled
-                                            ? 'Disable subtitles'
-                                            : 'Enable subtitles',
+                                        tooltip: enabled ? 'Disable subtitles' : 'Enable subtitles',
                                       );
                                     },
                                   ),
-                                  // 👇 Updated fullscreen button
                                   IconButton(
                                     icon: const Icon(Icons.fullscreen),
                                     onPressed: _enterFullScreen,
@@ -515,17 +818,9 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
                     ),
                     _buildMovieInfo(),
                     _buildActionButtons(),
-                    Divider(
-                        height: 1,
-                        color: isDarkMode
-                            ? Colors.grey[800]
-                            : Colors.grey[300]),
+                    Divider(height: 1, color: isDarkMode ? Colors.grey[800] : Colors.grey[300]),
                     _buildCastList(),
-                    Divider(
-                        height: 1,
-                        color: isDarkMode
-                            ? Colors.grey[800]
-                            : Colors.grey[300]),
+                    Divider(height: 1, color: isDarkMode ? Colors.grey[800] : Colors.grey[300]),
                     _buildDescription(),
                     const SizedBox(height: 20),
                     SimilarMoviesSection(
@@ -538,8 +833,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
               ),
             ],
           ),
-
-          // Split gesture layer for double-tap skip
           Positioned(
             left: 0,
             right: 0,
@@ -574,8 +867,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
       color: Colors.black.withOpacity(0.25),
       child: Center(
         child: Container(
-          padding:
-          const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
           decoration: BoxDecoration(
             color: Colors.black.withOpacity(0.65),
             borderRadius: BorderRadius.circular(30),
@@ -584,9 +876,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
             mainAxisSize: MainAxisSize.min,
             children: [
               Icon(
-                _skipIndicator.startsWith('+')
-                    ? Icons.fast_forward
-                    : Icons.fast_rewind,
+                _skipIndicator.startsWith('+') ? Icons.fast_forward : Icons.fast_rewind,
                 color: Colors.white,
                 size: 24,
               ),
@@ -617,8 +907,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
             children: [
               Icon(Icons.videocam_off, size: 48, color: Colors.grey),
               SizedBox(height: 8),
-              Text('Video unavailable',
-                  style: TextStyle(color: Colors.grey)),
+              Text('Video unavailable', style: TextStyle(color: Colors.grey)),
             ],
           ),
         ),
@@ -658,8 +947,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
           child: IconButton(
             icon: AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),
-              transitionBuilder:
-                  (Widget child, Animation<double> animation) {
+              transitionBuilder: (Widget child, Animation<double> animation) {
                 return ScaleTransition(scale: animation, child: child);
               },
               child: Icon(
@@ -669,9 +957,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
               ),
             ),
             onPressed: () {
-              _favoriteAnimationController
-                  .forward()
-                  .then((_) => _favoriteAnimationController.reverse());
+              _favoriteAnimationController.forward().then((_) => _favoriteAnimationController.reverse());
               favoriteProvider.toggleFavorite(widget.movie.id);
               _showFavoriteSnackBar(isFavorite);
             },
@@ -686,32 +972,24 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
 
     return Consumer<FavoriteProvider>(
       builder: (context, favoriteProvider, child) {
-        final isInWatchlist =
-        favoriteProvider.isInWatchlist(widget.movie.id);
+        final isInWatchlist = favoriteProvider.isInWatchlist(widget.movie.id);
 
         return ScaleTransition(
           scale: _watchlistScaleAnimation,
           child: IconButton(
             icon: AnimatedSwitcher(
               duration: const Duration(milliseconds: 300),
-              transitionBuilder:
-                  (Widget child, Animation<double> animation) {
+              transitionBuilder: (Widget child, Animation<double> animation) {
                 return ScaleTransition(scale: animation, child: child);
               },
               child: Icon(
                 isInWatchlist ? Icons.bookmark : Icons.bookmark_border,
                 key: ValueKey<bool>(isInWatchlist),
-                color: isInWatchlist
-                    ? (isDarkMode
-                    ? AppColors.darkPrimary
-                    : AppColors.lightPrimary)
-                    : null,
+                color: isInWatchlist ? (isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary) : null,
               ),
             ),
             onPressed: () {
-              _watchlistAnimationController
-                  .forward()
-                  .then((_) => _watchlistAnimationController.reverse());
+              _watchlistAnimationController.forward().then((_) => _watchlistAnimationController.reverse());
               favoriteProvider.toggleWatchlist(widget.movie.id);
               _showWatchlistSnackBar(isInWatchlist);
             },
@@ -733,16 +1011,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
               size: 20,
             ),
             const SizedBox(width: 12),
-            Text(wasFavorite
-                ? 'Removed from favorites'
-                : 'Added to favorites'),
+            Text(wasFavorite ? 'Removed from favorites' : 'Added to favorites'),
           ],
         ),
         duration: const Duration(seconds: 2),
         backgroundColor: wasFavorite ? Colors.grey[800] : Colors.red,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
@@ -760,20 +1035,15 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
               size: 20,
             ),
             const SizedBox(width: 12),
-            Text(wasInWatchlist
-                ? 'Removed from watchlist'
-                : 'Added to watchlist'),
+            Text(wasInWatchlist ? 'Removed from watchlist' : 'Added to watchlist'),
           ],
         ),
         duration: const Duration(seconds: 2),
         backgroundColor: wasInWatchlist
             ? Colors.grey[800]
-            : (isDarkMode
-            ? AppColors.darkPrimary
-            : AppColors.lightPrimary),
+            : (isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary),
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(10)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       ),
     );
   }
@@ -809,15 +1079,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
                   style: TextStyle(
                     fontSize: 22,
                     fontWeight: FontWeight.bold,
-                    color:
-                    Theme.of(context).textTheme.titleLarge?.color,
+                    color: Theme.of(context).textTheme.titleLarge?.color,
                   ),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                 ),
                 const SizedBox(height: 8),
-                _buildInfoRow(
-                    Icons.calendar_today, '${widget.movie.year}'),
+                _buildInfoRow(Icons.calendar_today, '${widget.movie.year}'),
                 const SizedBox(height: 4),
                 _buildInfoRow(Icons.category, widget.movie.genre),
                 const SizedBox(height: 4),
@@ -859,8 +1127,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
             text,
             style: TextStyle(
               fontSize: 14,
-              color:
-              isDarkMode ? Colors.grey[400] : Colors.grey[700],
+              color: isDarkMode ? Colors.grey[400] : Colors.grey[700],
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -880,48 +1147,32 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
           Expanded(
             child: Consumer<FavoriteProvider>(
               builder: (context, provider, child) {
-                final isInWatchlist =
-                provider.isInWatchlist(widget.movie.id);
+                final isInWatchlist = provider.isInWatchlist(widget.movie.id);
                 return ElevatedButton.icon(
                   onPressed: () {
-                    _watchlistAnimationController
-                        .forward()
-                        .then((_) =>
-                        _watchlistAnimationController.reverse());
+                    _watchlistAnimationController.forward().then((_) => _watchlistAnimationController.reverse());
                     provider.toggleWatchlist(widget.movie.id);
                     _showWatchlistSnackBar(isInWatchlist);
                   },
                   icon: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
-                    transitionBuilder:
-                        (Widget child, Animation<double> animation) {
-                      return ScaleTransition(
-                          scale: animation, child: child);
+                    transitionBuilder: (Widget child, Animation<double> animation) {
+                      return ScaleTransition(scale: animation, child: child);
                     },
                     child: Icon(
-                      isInWatchlist
-                          ? Icons.bookmark
-                          : Icons.bookmark_border,
+                      isInWatchlist ? Icons.bookmark : Icons.bookmark_border,
                       key: ValueKey<bool>(isInWatchlist),
                     ),
                   ),
-                  label:
-                  Text(isInWatchlist ? 'Saved' : 'Watch Later'),
+                  label: Text(isInWatchlist ? 'Saved' : 'Watch Later'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isInWatchlist
-                        ? (isDarkMode
-                        ? AppColors.darkPrimary
-                        : AppColors.lightPrimary)
-                        : (isDarkMode
-                        ? Colors.grey[800]
-                        : Colors.grey[200]),
+                        ? (isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary)
+                        : (isDarkMode ? Colors.grey[800] : Colors.grey[200]),
                     foregroundColor: isInWatchlist
                         ? Colors.white
-                        : (isDarkMode
-                        ? Colors.white70
-                        : Colors.black87),
-                    padding:
-                    const EdgeInsets.symmetric(vertical: 12),
+                        : (isDarkMode ? Colors.white70 : Colors.black87),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 );
               },
@@ -931,28 +1182,20 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
           Expanded(
             child: Consumer<FavoriteProvider>(
               builder: (context, provider, child) {
-                final isFavorite =
-                provider.isFavorite(widget.movie.id);
+                final isFavorite = provider.isFavorite(widget.movie.id);
                 return ElevatedButton.icon(
                   onPressed: () {
-                    _favoriteAnimationController
-                        .forward()
-                        .then((_) =>
-                        _favoriteAnimationController.reverse());
+                    _favoriteAnimationController.forward().then((_) => _favoriteAnimationController.reverse());
                     provider.toggleFavorite(widget.movie.id);
                     _showFavoriteSnackBar(isFavorite);
                   },
                   icon: AnimatedSwitcher(
                     duration: const Duration(milliseconds: 300),
-                    transitionBuilder:
-                        (Widget child, Animation<double> animation) {
-                      return ScaleTransition(
-                          scale: animation, child: child);
+                    transitionBuilder: (Widget child, Animation<double> animation) {
+                      return ScaleTransition(scale: animation, child: child);
                     },
                     child: Icon(
-                      isFavorite
-                          ? Icons.favorite
-                          : Icons.favorite_border,
+                      isFavorite ? Icons.favorite : Icons.favorite_border,
                       key: ValueKey<bool>(isFavorite),
                       color: isFavorite ? Colors.white : Colors.red,
                     ),
@@ -961,16 +1204,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
                   style: ElevatedButton.styleFrom(
                     backgroundColor: isFavorite
                         ? Colors.red
-                        : (isDarkMode
-                        ? Colors.grey[800]
-                        : Colors.grey[200]),
+                        : (isDarkMode ? Colors.grey[800] : Colors.grey[200]),
                     foregroundColor: isFavorite
                         ? Colors.white
-                        : (isDarkMode
-                        ? Colors.white70
-                        : Colors.black87),
-                    padding:
-                    const EdgeInsets.symmetric(vertical: 12),
+                        : (isDarkMode ? Colors.white70 : Colors.black87),
+                    padding: const EdgeInsets.symmetric(vertical: 12),
                   ),
                 );
               },
@@ -1007,7 +1245,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                 decoration: BoxDecoration(
                   color: isDarkMode ? Colors.grey[800] : Colors.grey[200],
-                  borderRadius: BorderRadius.circular(6), // Minimal curve
+                  borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
                   actor,
@@ -1047,8 +1285,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen>
             widget.movie.description,
             style: TextStyle(
               fontSize: 14,
-              color:
-              isDarkMode ? Colors.grey[400] : Colors.grey[600],
+              color: isDarkMode ? Colors.grey[400] : Colors.grey[600],
               height: 1.5,
             ),
           ),
