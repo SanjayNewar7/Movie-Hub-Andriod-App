@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -6,6 +7,9 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:movie_hub/presentation/providers/theme_provider.dart';
 import 'package:movie_hub/presentation/providers/favorite_provider.dart';
 import 'package:movie_hub/data/services/local_storage_service.dart';
+import 'package:movie_hub/data/services/movie_reminder_service.dart';
+import 'package:movie_hub/data/services/device_inbox_service.dart';
+import 'package:movie_hub/presentation/providers/movie_provider.dart';
 import 'package:movie_hub/core/constants/app_colors.dart';
 import 'package:movie_hub/presentation/screens/onboarding_screen.dart';
 
@@ -22,18 +26,18 @@ class SettingsScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
     final primaryColor =
-    isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
+        isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
 
     return Scaffold(
       backgroundColor:
-      isDarkMode ? const Color(0xFF0E0E0E) : const Color(0xFFF5F5F5),
+          isDarkMode ? const Color(0xFF0E0E0E) : const Color(0xFFF5F5F5),
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 0,
             pinned: true,
             backgroundColor:
-            isDarkMode ? const Color(0xFF0E0E0E) : const Color(0xFFF5F5F5),
+                isDarkMode ? const Color(0xFF0E0E0E) : const Color(0xFFF5F5F5),
             elevation: 0,
             title: Text(
               'Settings',
@@ -82,6 +86,49 @@ class SettingsScreen extends StatelessWidget {
                         );
                       },
                     ),
+                    _Divider(),
+                    ValueListenableBuilder<bool>(
+                      valueListenable: MovieReminderService.instance.enabled,
+                      builder: (context, remindersEnabled, _) => _SwitchTile(
+                        icon: Icons.notifications_active_outlined,
+                        iconColor: primaryColor,
+                        title: 'Movie Reminders',
+                        subtitle: 'A movie suggestion every 3 to 4 days',
+                        value: remindersEnabled,
+                        isDarkMode: isDarkMode,
+                        primaryColor: primaryColor,
+                        onChanged: (value) {
+                          unawaited(MovieReminderService.instance.setEnabled(
+                            value,
+                            context.read<MovieProvider>().allMovies,
+                          ));
+                        },
+                      ),
+                    ),
+                  ],
+                ),
+
+                const SizedBox(height: 24),
+
+                _SectionLabel(
+                  label: 'YOUR DEVICE',
+                  isDarkMode: isDarkMode,
+                  alignLeft: true,
+                ),
+                _SettingsGroup(
+                  isDarkMode: isDarkMode,
+                  children: [
+                    ValueListenableBuilder<String?>(
+                      valueListenable: DeviceInboxService.instance.username,
+                      builder: (context, name, _) => _ActionTile(
+                        icon: Icons.person_outline_rounded,
+                        iconColor: primaryColor,
+                        title: 'Your Movie Hub ID',
+                        subtitle: name ?? 'Connecting to Movie Hub',
+                        isDarkMode: isDarkMode,
+                        onTap: null,
+                      ),
+                    ),
                   ],
                 ),
 
@@ -109,20 +156,21 @@ class SettingsScreen extends StatelessWidget {
                           onTap: watchCount == 0
                               ? null
                               : () => _showClearDialog(
-                            context,
-                            isDarkMode: isDarkMode,
-                            primaryColor: primaryColor,
-                            title: 'Clear Watchlist',
-                            message:
-                            'Remove all $watchCount movie${watchCount != 1 ? 's' : ''} from your watchlist?',
-                            confirmLabel: 'Clear',
-                            isDestructive: false,
-                            onConfirm: () {
-                              HapticFeedback.mediumImpact();
-                              favProvider.clearWatchlist();
-                              _showSnackbar(context, 'Watchlist cleared', primaryColor);
-                            },
-                          ),
+                                    context,
+                                    isDarkMode: isDarkMode,
+                                    primaryColor: primaryColor,
+                                    title: 'Clear Watchlist',
+                                    message:
+                                        'Remove all $watchCount movie${watchCount != 1 ? 's' : ''} from your watchlist?',
+                                    confirmLabel: 'Clear',
+                                    isDestructive: false,
+                                    onConfirm: () {
+                                      HapticFeedback.mediumImpact();
+                                      favProvider.clearWatchlist();
+                                      _showSnackbar(context,
+                                          'Watchlist cleared', primaryColor);
+                                    },
+                                  ),
                         ),
                         _Divider(),
                         _ActionTile(
@@ -134,20 +182,21 @@ class SettingsScreen extends StatelessWidget {
                           onTap: favCount == 0
                               ? null
                               : () => _showClearDialog(
-                            context,
-                            isDarkMode: isDarkMode,
-                            primaryColor: primaryColor,
-                            title: 'Clear Favorites',
-                            message:
-                            'Remove all $favCount movie${favCount != 1 ? 's' : ''} from your favorites?',
-                            confirmLabel: 'Clear',
-                            isDestructive: false,
-                            onConfirm: () {
-                              HapticFeedback.mediumImpact();
-                              favProvider.clearFavorites();
-                              _showSnackbar(context, 'Favorites cleared', primaryColor);
-                            },
-                          ),
+                                    context,
+                                    isDarkMode: isDarkMode,
+                                    primaryColor: primaryColor,
+                                    title: 'Clear Favorites',
+                                    message:
+                                        'Remove all $favCount movie${favCount != 1 ? 's' : ''} from your favorites?',
+                                    confirmLabel: 'Clear',
+                                    isDestructive: false,
+                                    onConfirm: () {
+                                      HapticFeedback.mediumImpact();
+                                      favProvider.clearFavorites();
+                                      _showSnackbar(context,
+                                          'Favorites cleared', primaryColor);
+                                    },
+                                  ),
                         ),
                         _Divider(),
                         _ActionTile(
@@ -159,20 +208,21 @@ class SettingsScreen extends StatelessWidget {
                           onTap: (favCount + watchCount) == 0
                               ? null
                               : () => _showClearDialog(
-                            context,
-                            isDarkMode: isDarkMode,
-                            primaryColor: primaryColor,
-                            title: 'Clear All Data',
-                            message:
-                            'This will permanently remove all your saved movies. This action cannot be undone.',
-                            confirmLabel: 'Delete All',
-                            isDestructive: true,
-                            onConfirm: () {
-                              HapticFeedback.heavyImpact();
-                              favProvider.clearAll();
-                              _showSnackbar(context, 'All data cleared', primaryColor);
-                            },
-                          ),
+                                    context,
+                                    isDarkMode: isDarkMode,
+                                    primaryColor: primaryColor,
+                                    title: 'Clear All Data',
+                                    message:
+                                        'This will permanently remove all your saved movies. This action cannot be undone.',
+                                    confirmLabel: 'Delete All',
+                                    isDestructive: true,
+                                    onConfirm: () {
+                                      HapticFeedback.heavyImpact();
+                                      favProvider.clearAll();
+                                      _showSnackbar(context, 'All data cleared',
+                                          primaryColor);
+                                    },
+                                  ),
                         ),
                       ],
                     );
@@ -196,7 +246,8 @@ class SettingsScreen extends StatelessWidget {
                       title: 'FAQ',
                       subtitle: 'Common questions answered',
                       isDarkMode: isDarkMode,
-                      onTap: () => _showFAQSheet(context, isDarkMode, primaryColor),
+                      onTap: () =>
+                          _showFAQSheet(context, isDarkMode, primaryColor),
                     ),
                     _Divider(),
                     _ActionTile(
@@ -205,7 +256,8 @@ class SettingsScreen extends StatelessWidget {
                       title: 'Privacy Policy',
                       subtitle: 'How we handle your data',
                       isDarkMode: isDarkMode,
-                      onTap: () => _showPrivacySheet(context, isDarkMode, primaryColor),
+                      onTap: () =>
+                          _showPrivacySheet(context, isDarkMode, primaryColor),
                     ),
                     _Divider(),
                     _ActionTile(
@@ -214,7 +266,8 @@ class SettingsScreen extends StatelessWidget {
                       title: 'About Movie Hub',
                       subtitle: 'Developer, licenses & credits',
                       isDarkMode: isDarkMode,
-                      onTap: () => _showAboutSheet(context, isDarkMode, primaryColor),
+                      onTap: () =>
+                          _showAboutSheet(context, isDarkMode, primaryColor),
                     ),
                   ],
                 ),
@@ -238,7 +291,8 @@ class SettingsScreen extends StatelessWidget {
                       isDarkMode: isDarkMode,
                       onTap: () {
                         HapticFeedback.lightImpact();
-                        Share.share(_shareText, subject: 'Check out Movie Hub!');
+                        Share.share(_shareText,
+                            subject: 'Check out Movie Hub!');
                       },
                     ),
                     _Divider(),
@@ -252,10 +306,12 @@ class SettingsScreen extends StatelessWidget {
                         HapticFeedback.lightImpact();
                         final uri = Uri.parse(_playStoreUrl);
                         if (await canLaunchUrl(uri)) {
-                          await launchUrl(uri, mode: LaunchMode.externalApplication);
+                          await launchUrl(uri,
+                              mode: LaunchMode.externalApplication);
                         } else {
                           if (context.mounted) {
-                            _showSnackbar(context, 'Could not open Play Store', primaryColor);
+                            _showSnackbar(context, 'Could not open Play Store',
+                                primaryColor);
                           }
                         }
                       },
@@ -277,9 +333,11 @@ class SettingsScreen extends StatelessWidget {
                         if (await canLaunchUrl(uri)) {
                           await launchUrl(uri);
                         } else {
-                          await Clipboard.setData(const ClipboardData(text: _contactEmail));
+                          await Clipboard.setData(
+                              const ClipboardData(text: _contactEmail));
                           if (context.mounted) {
-                            _showSnackbar(context, 'Email copied to clipboard', primaryColor);
+                            _showSnackbar(context, 'Email copied to clipboard',
+                                primaryColor);
                           }
                         }
                       },
@@ -309,16 +367,19 @@ class SettingsScreen extends StatelessWidget {
                         isDarkMode: isDarkMode,
                         primaryColor: primaryColor,
                         title: 'Reset Onboarding',
-                        message: 'The onboarding screen will be shown the next time you open the app.',
+                        message:
+                            'The onboarding screen will be shown the next time you open the app.',
                         confirmLabel: 'Reset',
                         isDestructive: false,
                         onConfirm: () async {
                           await LocalStorageService.setFirstTimeUser(true);
-                          await LocalStorageService.setOnboardingComplete(false);
+                          await LocalStorageService.setOnboardingComplete(
+                              false);
                           if (context.mounted) {
                             Navigator.of(context).pushAndRemoveUntil(
-                              MaterialPageRoute(builder: (_) => const OnboardingScreen()),
-                                  (route) => false,
+                              MaterialPageRoute(
+                                  builder: (_) => const OnboardingScreen()),
+                              (route) => false,
                             );
                           }
                         },
@@ -343,15 +404,15 @@ class SettingsScreen extends StatelessWidget {
   // ── Dialogs & Sheets ───────────────────────────────────────────────────────
 
   void _showClearDialog(
-      BuildContext context, {
-        required bool isDarkMode,
-        required Color primaryColor,
-        required String title,
-        required String message,
-        required String confirmLabel,
-        required VoidCallback onConfirm,
-        bool isDestructive = false,
-      }) {
+    BuildContext context, {
+    required bool isDarkMode,
+    required Color primaryColor,
+    required String title,
+    required String message,
+    required String confirmLabel,
+    required VoidCallback onConfirm,
+    bool isDestructive = false,
+  }) {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -386,7 +447,8 @@ class SettingsScreen extends StatelessWidget {
                     side: BorderSide(
                       color: isDarkMode ? Colors.grey[700]! : Colors.grey[300]!,
                     ),
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text(
                     'Cancel',
@@ -406,10 +468,12 @@ class SettingsScreen extends StatelessWidget {
                   },
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 13),
-                    backgroundColor: isDestructive ? const Color(0xFFEF4444) : primaryColor,
+                    backgroundColor:
+                        isDestructive ? const Color(0xFFEF4444) : primaryColor,
                     foregroundColor: Colors.white,
                     elevation: 0,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   child: Text(
                     confirmLabel,
@@ -424,7 +488,8 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _showFAQSheet(BuildContext context, bool isDarkMode, Color primaryColor) {
+  void _showFAQSheet(
+      BuildContext context, bool isDarkMode, Color primaryColor) {
     _showInfoSheet(
       context,
       isDarkMode: isDarkMode,
@@ -488,7 +553,8 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _showPrivacySheet(BuildContext context, bool isDarkMode, Color primaryColor) {
+  void _showPrivacySheet(
+      BuildContext context, bool isDarkMode, Color primaryColor) {
     _showInfoSheet(
       context,
       isDarkMode: isDarkMode,
@@ -508,67 +574,78 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 20),
           _PrivacySection(
             title: 'Introduction',
-            body: 'Movie Hub is committed to protecting your privacy. This policy explains how we handle your information.',
+            body:
+                'Movie Hub is committed to protecting your privacy. This policy explains how we handle your information.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Video Content',
-            body: 'All video content displayed in Movie Hub is embedded directly from official YouTube distributors using YouTube\'s official embedding API. We do not host, store, or redistribute any video content on our servers. All playback rights belong to the original content owners on YouTube. We fully comply with YouTube\'s Terms of Service and embedding policies.',
+            body:
+                'All video content displayed in Movie Hub is embedded directly from official YouTube distributors using YouTube\'s official embedding API. We do not host, store, or redistribute any video content on our servers. All playback rights belong to the original content owners on YouTube. We fully comply with YouTube\'s Terms of Service and embedding policies.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Data We Store',
-            body: 'Movie Hub stores your preferences, favorites, watchlist, and watch history locally on your device only. No personal information is collected or transmitted to our servers.',
+            body:
+                'Movie Hub stores your genre preferences, watchlist, and watch history on your device. We assign a random Movie Hub username to this installation and send its app version, anonymous installation ID, activity duration, movie playback starts, and current favorites to our server. Movie issue reports and any details you type are also sent to our server. A private device token lets us deliver admin messages to your installation, and a private report receipt lets us notify only you when your report is resolved. We do not ask for your name, email, or phone number for analytics.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Third-Party Services',
-            body: 'We use YouTube API services to stream movie content. Please refer to YouTube\'s Terms of Service and Privacy Policy for details on how they handle data.',
+            body:
+                'We use YouTube API services to stream movie content. Please refer to YouTube\'s Terms of Service and Privacy Policy for details on how they handle data.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Ratings',
-            body: 'Star ratings you submit are anonymous — only the numerical value is stored. No user identity, device ID, or location is associated with your rating.',
+            body:
+                'Star ratings you submit are anonymous — only the numerical value is stored. No user identity, device ID, or location is associated with your rating.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Data Sharing',
-            body: 'We do not sell, trade, or share any of your data with third parties. Your information stays on your device.',
+            body:
+                'We do not sell or trade your data. The anonymous records described above are stored on our server to provide app analytics, support, and notifications.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Copyright & Content Ownership',
-            body: 'Movie Hub does not claim ownership of any video content. All movies and videos are the property of their respective copyright holders. We simply provide an organized interface to discover content that is publicly available on YouTube.',
+            body:
+                'Movie Hub does not claim ownership of any video content. All movies and videos are the property of their respective copyright holders. We simply provide an organized interface to discover content that is publicly available on YouTube.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Children\'s Privacy',
-            body: 'Movie Hub does not knowingly collect any personal information from children under 13.',
+            body:
+                'Movie Hub does not knowingly collect any personal information from children under 13.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Your Rights',
-            body: 'You can clear all your data at any time from Settings > Data Management. This will permanently remove all locally stored preferences.',
+            body:
+                'You can clear all your data at any time from Settings > Data Management. This will permanently remove all locally stored preferences.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Changes to This Policy',
-            body: 'We may update this privacy policy from time to time. Any changes will be reflected in the app.',
+            body:
+                'We may update this privacy policy from time to time. Any changes will be reflected in the app.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),
           _PrivacySection(
             title: 'Contact',
-            body: 'For privacy concerns, reach out at sanjaynewar007@gmail.com.',
+            body:
+                'For privacy concerns, reach out at sanjaynewar007@gmail.com.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
             isLast: true,
@@ -578,7 +655,8 @@ class SettingsScreen extends StatelessWidget {
     );
   }
 
-  void _showAboutSheet(BuildContext context, bool isDarkMode, Color primaryColor) {
+  void _showAboutSheet(
+      BuildContext context, bool isDarkMode, Color primaryColor) {
     _showInfoSheet(
       context,
       isDarkMode: isDarkMode,
@@ -593,7 +671,8 @@ class SettingsScreen extends StatelessWidget {
             decoration: BoxDecoration(
               color: primaryColor.withOpacity(0.12),
               borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: primaryColor.withOpacity(0.25), width: 1),
+              border:
+                  Border.all(color: primaryColor.withOpacity(0.25), width: 1),
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(24),
@@ -601,7 +680,8 @@ class SettingsScreen extends StatelessWidget {
                 'assets/icons/app_icon_white_color.png',
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) {
-                  return Icon(Icons.movie_rounded, size: 45, color: primaryColor);
+                  return Icon(Icons.movie_rounded,
+                      size: 45, color: primaryColor);
                 },
               ),
             ),
@@ -644,7 +724,9 @@ class SettingsScreen extends StatelessWidget {
           const SizedBox(height: 24),
           Container(
             decoration: BoxDecoration(
-              color: isDarkMode ? const Color(0xFF1C1C1E) : const Color(0xFFF9F9F9),
+              color: isDarkMode
+                  ? const Color(0xFF1C1C1E)
+                  : const Color(0xFFF9F9F9),
               borderRadius: BorderRadius.circular(14),
               border: Border.all(
                 color: isDarkMode ? Colors.grey[800]! : Colors.grey[200]!,
@@ -658,7 +740,9 @@ class SettingsScreen extends StatelessWidget {
                   value: 'Sanjaya Rajbhandari',
                   isDarkMode: isDarkMode,
                 ),
-                Divider(height: 1, color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
+                Divider(
+                    height: 1,
+                    color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
                 _AboutRow(
                   label: 'Contact',
                   value: 'sanjaynewar007@gmail.com',
@@ -666,19 +750,25 @@ class SettingsScreen extends StatelessWidget {
                   isEmail: true,
                   primaryColor: primaryColor,
                 ),
-                Divider(height: 1, color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
+                Divider(
+                    height: 1,
+                    color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
                 _AboutRow(
                   label: 'License',
                   value: 'MIT License',
                   isDarkMode: isDarkMode,
                 ),
-                Divider(height: 1, color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
+                Divider(
+                    height: 1,
+                    color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
                 _AboutRow(
                   label: 'Copyright',
                   value: '© 2026 Movie Hub',
                   isDarkMode: isDarkMode,
                 ),
-                Divider(height: 1, color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
+                Divider(
+                    height: 1,
+                    color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
                 _AboutRow(
                   label: 'Content Source',
                   value: 'YouTube Embed API',
@@ -704,12 +794,12 @@ class SettingsScreen extends StatelessWidget {
   }
 
   void _showInfoSheet(
-      BuildContext context, {
-        required bool isDarkMode,
-        required Color primaryColor,
-        required String title,
-        required Widget child,
-      }) {
+    BuildContext context, {
+    required bool isDarkMode,
+    required Color primaryColor,
+    required String title,
+    required Widget child,
+  }) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -753,13 +843,15 @@ class SettingsScreen extends StatelessWidget {
                       child: Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: isDarkMode ? Colors.grey[800] : Colors.grey[100],
+                          color:
+                              isDarkMode ? Colors.grey[800] : Colors.grey[100],
                           shape: BoxShape.circle,
                         ),
                         child: Icon(
                           Icons.close_rounded,
                           size: 18,
-                          color: isDarkMode ? Colors.grey[300] : Colors.grey[700],
+                          color:
+                              isDarkMode ? Colors.grey[300] : Colors.grey[700],
                         ),
                       ),
                     ),
@@ -785,7 +877,8 @@ class SettingsScreen extends StatelessWidget {
   void _showSnackbar(BuildContext context, String message, Color primaryColor) {
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(message, style: const TextStyle(fontWeight: FontWeight.w500)),
+        content:
+            Text(message, style: const TextStyle(fontWeight: FontWeight.w500)),
         backgroundColor: primaryColor,
         behavior: SnackBarBehavior.floating,
         margin: const EdgeInsets.all(16),
@@ -906,11 +999,13 @@ class _SwitchTile extends StatelessWidget {
                 Text(subtitle,
                     style: TextStyle(
                         fontSize: 13,
-                        color: isDarkMode ? Colors.grey[500] : Colors.grey[500])),
+                        color:
+                            isDarkMode ? Colors.grey[500] : Colors.grey[500])),
               ],
             ),
           ),
-          Switch.adaptive(value: value, onChanged: onChanged, activeColor: primaryColor),
+          Switch.adaptive(
+              value: value, onChanged: onChanged, activeColor: primaryColor),
         ],
       ),
     );
@@ -965,11 +1060,14 @@ class _ActionTile extends StatelessWidget {
                           style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w500,
-                              color: isDarkMode ? Colors.white : Colors.black87)),
+                              color:
+                                  isDarkMode ? Colors.white : Colors.black87)),
                       Text(subtitle,
                           style: TextStyle(
                               fontSize: 13,
-                              color: isDarkMode ? Colors.grey[500] : Colors.grey[500])),
+                              color: isDarkMode
+                                  ? Colors.grey[500]
+                                  : Colors.grey[500])),
                     ],
                   ),
                 ),
@@ -987,7 +1085,8 @@ class _ActionTile extends StatelessWidget {
 
 class _Divider extends StatelessWidget {
   @override
-  Widget build(BuildContext context) => const Divider(height: 1, indent: 66, endIndent: 0);
+  Widget build(BuildContext context) =>
+      const Divider(height: 1, indent: 66, endIndent: 0);
 }
 
 class _FAQItem extends StatefulWidget {
@@ -1030,14 +1129,18 @@ class _FAQItemState extends State<_FAQItem> {
                       style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.w600,
-                          color: widget.isDarkMode ? Colors.white : Colors.black87)),
+                          color: widget.isDarkMode
+                              ? Colors.white
+                              : Colors.black87)),
                 ),
                 const SizedBox(width: 8),
                 AnimatedRotation(
                   turns: _expanded ? 0.5 : 0,
                   duration: const Duration(milliseconds: 200),
                   child: Icon(Icons.keyboard_arrow_down_rounded,
-                      color: widget.isDarkMode ? Colors.grey[500] : Colors.grey[500]),
+                      color: widget.isDarkMode
+                          ? Colors.grey[500]
+                          : Colors.grey[500]),
                 ),
               ],
             ),
@@ -1051,9 +1154,12 @@ class _FAQItemState extends State<_FAQItem> {
                 style: TextStyle(
                     fontSize: 14,
                     height: 1.6,
-                    color: widget.isDarkMode ? Colors.grey[400] : Colors.grey[600])),
+                    color: widget.isDarkMode
+                        ? Colors.grey[400]
+                        : Colors.grey[600])),
           ),
-          crossFadeState: _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+          crossFadeState:
+              _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
           duration: const Duration(milliseconds: 200),
         ),
         if (!widget.isLast)
@@ -1090,7 +1196,8 @@ class _PrivacySection extends StatelessWidget {
             Container(
               width: 3,
               height: 14,
-              decoration: BoxDecoration(color: primaryColor, borderRadius: BorderRadius.circular(2)),
+              decoration: BoxDecoration(
+                  color: primaryColor, borderRadius: BorderRadius.circular(2)),
             ),
             const SizedBox(width: 8),
             Text(title,
@@ -1146,17 +1253,17 @@ class _AboutRow extends StatelessWidget {
             child: GestureDetector(
               onTap: isEmail
                   ? () async {
-                final uri = Uri(
-                  scheme: 'mailto',
-                  path: value,
-                  queryParameters: {'subject': 'Movie Hub — Feedback'},
-                );
-                if (await canLaunchUrl(uri)) {
-                  await launchUrl(uri);
-                } else {
-                  await Clipboard.setData(ClipboardData(text: value));
-                }
-              }
+                      final uri = Uri(
+                        scheme: 'mailto',
+                        path: value,
+                        queryParameters: {'subject': 'Movie Hub — Feedback'},
+                      );
+                      if (await canLaunchUrl(uri)) {
+                        await launchUrl(uri);
+                      } else {
+                        await Clipboard.setData(ClipboardData(text: value));
+                      }
+                    }
                   : null,
               child: Text(
                 value,

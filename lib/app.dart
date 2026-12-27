@@ -1,8 +1,10 @@
 // app.dart
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:movie_hub/presentation/providers/theme_provider.dart';
 import 'package:movie_hub/presentation/screens/splash_screen.dart';
+import 'package:movie_hub/core/navigation/app_navigator.dart';
 
 class App extends StatelessWidget {
   const App({super.key});
@@ -12,11 +14,24 @@ class App extends StatelessWidget {
     return Consumer<ThemeProvider>(
       builder: (context, themeProvider, _) {
         return MaterialApp(
+          navigatorKey: appNavigatorKey,
           title: 'Movie Hub',
           debugShowCheckedModeBanner: false,
           theme: themeProvider.lightTheme,
           darkTheme: themeProvider.darkTheme,
           themeMode: themeProvider.flutterThemeMode,
+          builder: (context, child) {
+            final dark = Theme.of(context).brightness == Brightness.dark;
+            return AnnotatedRegion<SystemUiOverlayStyle>(
+              value: SystemUiOverlayStyle(
+                statusBarIconBrightness:
+                    dark ? Brightness.light : Brightness.dark,
+                systemNavigationBarIconBrightness:
+                    dark ? Brightness.light : Brightness.dark,
+              ),
+              child: child!,
+            );
+          },
 
           // ✅ FIX: Always start with SplashScreen.
           //

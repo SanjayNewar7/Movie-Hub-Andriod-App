@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shimmer/shimmer.dart';
+import 'package:movie_hub/core/utils/poster_url.dart';
 
 class OptimizedNetworkImage extends StatelessWidget {
   final String imageUrl;
@@ -52,22 +53,30 @@ class OptimizedNetworkImage extends StatelessWidget {
       }
     }
 
+    // Shared size buckets let a poster reused in the hero and a row hit the
+    // same disk cache entry instead of downloading two close variants.
+    final deliveryWidth = (safeCacheWidth ?? 400) <= 500 ? 400 : 800;
+
     return CachedNetworkImage(
-      imageUrl: imageUrl,
+      imageUrl: posterUrl(imageUrl, width: deliveryWidth),
       width: width,
       height: height,
       fit: fit,
       alignment: alignment,
       memCacheWidth: safeCacheWidth,
       memCacheHeight: safeCacheHeight,
-      maxWidthDiskCache: safeCacheWidth != null ? safeCacheWidth * 2 : null,
-      maxHeightDiskCache: safeCacheHeight != null ? safeCacheHeight * 2 : null,
+      maxWidthDiskCache: safeCacheWidth,
+      maxHeightDiskCache: safeCacheHeight,
       fadeInDuration: const Duration(milliseconds: 200),
       fadeOutDuration: const Duration(milliseconds: 100),
       placeholderFadeInDuration: const Duration(milliseconds: 150),
-      placeholder: (context, url) => customPlaceholder ??
-          (useShimmer ? _buildShimmerPlaceholder(isDarkMode) : _buildSimplePlaceholder(isDarkMode)),
-      errorWidget: (context, url, error) => customErrorWidget ?? _buildErrorWidget(isDarkMode),
+      placeholder: (context, url) =>
+          customPlaceholder ??
+          (useShimmer
+              ? _buildShimmerPlaceholder(isDarkMode)
+              : _buildSimplePlaceholder(isDarkMode)),
+      errorWidget: (context, url, error) =>
+          customErrorWidget ?? _buildErrorWidget(isDarkMode),
       // Add these for better performance
       useOldImageOnUrlChange: true,
       filterQuality: FilterQuality.medium,
@@ -77,7 +86,8 @@ class OptimizedNetworkImage extends StatelessWidget {
   Widget _buildShimmerPlaceholder(bool isDarkMode) {
     return Shimmer.fromColors(
       baseColor: isDarkMode ? const Color(0xFF2A2A2A) : const Color(0xFFE0E0E0),
-      highlightColor: isDarkMode ? const Color(0xFF3D3D3D) : const Color(0xFFF5F5F5),
+      highlightColor:
+          isDarkMode ? const Color(0xFF3D3D3D) : const Color(0xFFF5F5F5),
       period: const Duration(milliseconds: 1000),
       child: Container(
         width: width?.isFinite == true ? width : double.infinity,

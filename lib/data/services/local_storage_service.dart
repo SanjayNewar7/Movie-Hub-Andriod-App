@@ -1,5 +1,6 @@
 // lib/data/services/local_storage_service.dart
 import 'dart:convert';
+import 'dart:math';
 import 'package:flutter/cupertino.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:movie_hub/data/models/watched_movie_model.dart';
@@ -9,7 +10,14 @@ class LocalStorageService {
 
   static Future<void> init() async {
     _prefs = await SharedPreferences.getInstance();
+    if (!_prefs.containsKey('recommendation_user_seed')) {
+      await _prefs.setInt(
+          'recommendation_user_seed', Random.secure().nextInt(0x7fffffff));
+    }
   }
+
+  static int getRecommendationSeed() =>
+      _prefs.getInt('recommendation_user_seed') ?? 0;
 
   // ── User Preferences ───────────────────────────────────────────────────────
 
@@ -125,7 +133,7 @@ class LocalStorageService {
 
   static Duration getTotalWatchTime(String movieId) {
     final watched = getWatchedMovies().firstWhere(
-          (m) => m.movieId == movieId,
+      (m) => m.movieId == movieId,
       orElse: () => WatchedMovieModel(
         movieId: movieId,
         watchedAt: DateTime.now(),
@@ -192,7 +200,8 @@ class LocalStorageService {
 
   // ── Watch time by day ──────────────────────────────────────────────────────
 
-  static Future<void> addWatchTimeForDay(DateTime date, Duration duration) async {
+  static Future<void> addWatchTimeForDay(
+      DateTime date, Duration duration) async {
     final key = 'watch_${date.year}_${date.month}_${date.day}';
     final current = _prefs.getInt(key) ?? 0;
     await _prefs.setInt(key, current + duration.inMinutes);
@@ -232,15 +241,26 @@ class LocalStorageService {
 
   static String _getMonthName(int month) {
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-      'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec'
     ];
     return months[month - 1];
   }
 
   // ── Achievements ───────────────────────────────────────────────────────────
 
-  static Future<void> saveAchievements(List<Map<String, dynamic>> achievements) async {
+  static Future<void> saveAchievements(
+      List<Map<String, dynamic>> achievements) async {
     await _prefs.setString('achievements', jsonEncode(achievements));
   }
 

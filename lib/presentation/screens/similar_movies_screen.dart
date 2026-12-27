@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:movie_hub/core/constants/app_colors.dart';
+import 'package:movie_hub/core/utils/poster_url.dart';
 import 'package:movie_hub/data/models/movie_model.dart';
 import 'package:movie_hub/presentation/screens/movie_detail_screen.dart';
 
@@ -84,7 +85,7 @@ class SimilarMoviesScreen extends StatelessWidget {
                   child: Stack(
                     children: [
                       CachedNetworkImage(
-                        imageUrl: movie.thumbnail,
+                        imageUrl: posterUrl(movie.thumbnail, width: 400),
                         fit: BoxFit.cover,
                         width: double.infinity,
                         height: double.infinity,

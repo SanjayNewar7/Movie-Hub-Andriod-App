@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:movie_hub/data/models/movie_model.dart';
@@ -64,30 +65,31 @@ import 'package:movie_hub/data/services/movie_cache_service.dart';
 class MovieProvider extends ChangeNotifier {
   final MovieRepository _repository;
   final MovieCacheService _cacheService = MovieCacheService();
+  Timer? _rotationTimer;
 
-  List<MovieModel> _allMovies         = [];
-  List<MovieModel> _randomAllMovies   = [];
-  List<MovieModel> _trendingMovies    = [];
-  List<MovieModel> _latestMovies      = [];
+  List<MovieModel> _allMovies = [];
+  List<MovieModel> _randomAllMovies = [];
+  List<MovieModel> _trendingMovies = [];
+  List<MovieModel> _latestMovies = [];
   List<MovieModel> _recommendedMovies = [];
-  List<MovieModel> _searchResults     = [];
-  List<String>     _genres            = [];
-  List<String>     _actors            = [];
-  List<int>        _years             = [];
+  List<MovieModel> _searchResults = [];
+  List<String> _genres = [];
+  List<String> _actors = [];
+  List<int> _years = [];
 
   final Map<String, List<MovieModel>> _randomGenreCache = {};
 
   static const int _allMoviesPageSize = 24;
-  List<MovieModel> _visibleAllMovies  = [];
-  bool             _hasMoreAllMovies  = false;
+  List<MovieModel> _visibleAllMovies = [];
+  bool _hasMoreAllMovies = false;
 
   PaginationModel _lastPagination = PaginationModel.empty();
 
-  bool    _isLoading      = false;
-  bool    _isLoadingMore  = false;
-  bool    _isInitializing = false;
+  bool _isLoading = false;
+  bool _isLoadingMore = false;
+  bool _isInitializing = false;
   String? _error;
-  bool    _isDataLoaded   = false;
+  bool _isDataLoaded = false;
 
   DateTime? _dataFetchedAt;
   // FIX 2: _dataCacheTTL only gates network re-fetch, not sublist rebuild
@@ -103,54 +105,69 @@ class MovieProvider extends ChangeNotifier {
 
   bool get _isNetworkFresh =>
       _dataFetchedAt != null &&
-          DateTime.now().difference(_dataFetchedAt!) < _dataCacheTTL &&
-          _allMovies.isNotEmpty;
+      DateTime.now().difference(_dataFetchedAt!) < _dataCacheTTL &&
+      _allMovies.isNotEmpty;
 
   String? _selectedGenre;
-  int?    _selectedYear;
-  String  _searchQuery = '';
+  int? _selectedYear;
+  String _searchQuery = '';
 
-  final Map<String, List<MovieModel>> _similarMoviesCache     = {};
-  final Map<String, DateTime>         _similarMoviesCacheTime = {};
+  final Map<String, List<MovieModel>> _similarMoviesCache = {};
+  final Map<String, DateTime> _similarMoviesCacheTime = {};
   static const Duration _cacheDuration = Duration(minutes: 30);
 
   MovieProvider({MovieRepository? repository})
-      : _repository = repository ?? MovieRepository();
+      : _repository = repository ?? MovieRepository() {
+    _rotationTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_allMovies.isEmpty || _lastHalfDaySeed == _computeHalfDaySeed())
+        return;
+      _buildRecommendedMovies(
+        userSelectedGenres: LocalStorageService.getSelectedGenres(),
+        favoriteIds: LocalStorageService.getFavorites(),
+        watchlistIds: LocalStorageService.getWatchlist(),
+        watchedMovies: LocalStorageService.getWatchedMovies(),
+        currentVersion: LocalStorageService.getRecommendationVersion(),
+      );
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _rotationTimer?.cancel();
+    super.dispose();
+  }
 
   // ── Getters ────────────────────────────────────────────────────────────────
-  List<MovieModel> get allMovies          => _allMovies;
-  List<MovieModel> get randomAllMovies    => _randomAllMovies;
-  List<MovieModel> get visibleAllMovies   => _visibleAllMovies;
-  bool             get hasMoreAllMovies   => _hasMoreAllMovies;
-  List<MovieModel> get trendingMovies     => _trendingMovies;
-  List<MovieModel> get latestMovies       => _latestMovies;
-  List<MovieModel> get recommendedMovies  => _recommendedMovies;
-  List<MovieModel> get searchResults      => _searchResults;
-  List<String>     get genres             => _genres;
-  List<String>     get actors             => _actors;
-  List<int>        get years              => _years;
-  bool             get isLoading          => _isLoading;
-  bool             get isLoadingMore      => _isLoadingMore;
-  String?          get error              => _error;
-  String?          get selectedGenre      => _selectedGenre;
-  int?             get selectedYear       => _selectedYear;
-  String           get searchQuery        => _searchQuery;
-  bool             get isDataLoaded       => _isDataLoaded;
-  PaginationModel  get lastPagination     => _lastPagination;
+  List<MovieModel> get allMovies => _allMovies;
+  List<MovieModel> get randomAllMovies => _randomAllMovies;
+  List<MovieModel> get visibleAllMovies => _visibleAllMovies;
+  bool get hasMoreAllMovies => _hasMoreAllMovies;
+  List<MovieModel> get trendingMovies => _trendingMovies;
+  List<MovieModel> get latestMovies => _latestMovies;
+  List<MovieModel> get recommendedMovies => _recommendedMovies;
+  List<MovieModel> get searchResults => _searchResults;
+  List<String> get genres => _genres;
+  List<String> get actors => _actors;
+  List<int> get years => _years;
+  bool get isLoading => _isLoading;
+  bool get isLoadingMore => _isLoadingMore;
+  String? get error => _error;
+  String? get selectedGenre => _selectedGenre;
+  int? get selectedYear => _selectedYear;
+  String get searchQuery => _searchQuery;
+  bool get isDataLoaded => _isDataLoaded;
+  PaginationModel get lastPagination => _lastPagination;
 
-  Future<String> getCacheAge()  => _cacheService.getCacheAge();
+  Future<String> getCacheAge() => _cacheService.getCacheAge();
   Future<double> getCacheSize() => _cacheService.getCacheSize();
 
   // ── SEED HELPERS ──────────────────────────────────────────────────────────
 
-  /// Seed that changes once every 12 hours (AM / PM).
-  /// 9 AM  → ...day*100 + 0
-  /// 2 PM  → ...day*100 + 12
-  static int _computeHalfDaySeed() {
-    final now       = DateTime.now();
-    final hourBlock = now.hour < 12 ? 0 : 12;
-    return now.year * 1000000 + now.month * 10000 + now.day * 100 + hourBlock;
-  }
+  /// UTC rotation slot; changes every eight hours.
+  static int _computeHalfDaySeed() =>
+      DateTime.now().toUtc().millisecondsSinceEpoch ~/
+      Duration(hours: 8).inMilliseconds;
 
   /// Seed that changes once per calendar day — used by Trending.
   static int _computeDaySeed() {
@@ -162,29 +179,35 @@ class MovieProvider extends ChangeNotifier {
   Future<void> initialize({bool forceRefresh = false}) async {
     // FIX 1: compute the current seeds FIRST so we can decide what needs work
     final currentHalfDaySeed = _computeHalfDaySeed();
-    final currentDaySeed     = _computeDaySeed();
-    final currentVersion     = LocalStorageService.getRecommendationVersion();
+    final currentDaySeed = _computeDaySeed();
+    final currentVersion = LocalStorageService.getRecommendationVersion();
 
-    final recommendationsStale = _lastHalfDaySeed   != currentHalfDaySeed
-        || _recommendedMovies.isEmpty
-        || _lastRecommendationVersion != currentVersion;
+    final recommendationsStale = _lastHalfDaySeed != currentHalfDaySeed ||
+        _recommendedMovies.isEmpty ||
+        _lastRecommendationVersion != currentVersion;
 
-    final trendingStale = _lastDaySeed != currentDaySeed
-        || _trendingMovies.isEmpty;
+    final trendingStale =
+        _lastDaySeed != currentDaySeed || _trendingMovies.isEmpty;
 
     // FIX 2: only skip entirely when network is fresh AND sublists are current
     // Previously: "if (_isDataLoaded && !forceRefresh) return" — too broad.
     // Now: skip only when nothing has changed at all.
-    if (!forceRefresh && _isDataLoaded && !recommendationsStale && !trendingStale) {
+    if (!forceRefresh &&
+        _isDataLoaded &&
+        !recommendationsStale &&
+        !trendingStale) {
       debugPrint('📦 Data + recommendations are current — skipping');
       return;
     }
 
     // If data is loaded and only the time-based sublists are stale,
     // just rebuild those in-place without re-fetching anything.
-    if (!forceRefresh && _isDataLoaded && _allMovies.isNotEmpty
-        && (recommendationsStale || trendingStale)) {
-      debugPrint('🔄 Seed changed — rebuilding sublists only (no network call)');
+    if (!forceRefresh &&
+        _isDataLoaded &&
+        _allMovies.isNotEmpty &&
+        (recommendationsStale || trendingStale)) {
+      debugPrint(
+          '🔄 Seed changed — rebuilding sublists only (no network call)');
       await Future.microtask(_buildAllSubLists);
       notifyListeners();
       return;
@@ -202,11 +225,12 @@ class MovieProvider extends ChangeNotifier {
       final cachedMovies = await _cacheService.getCachedMovies();
 
       if (cachedMovies != null && cachedMovies.isNotEmpty && !forceRefresh) {
-        debugPrint('⚡ PHASE 1: Loading ${cachedMovies.length} movies from DISK CACHE');
+        debugPrint(
+            '⚡ PHASE 1: Loading ${cachedMovies.length} movies from DISK CACHE');
         _allMovies = cachedMovies;
         _deriveMetadata();
         await Future.microtask(_buildAllSubLists);
-        _isDataLoaded  = true;
+        _isDataLoaded = true;
         _dataFetchedAt = DateTime.now();
         notifyListeners();
         debugPrint('✅ UI rendered from disk cache');
@@ -217,7 +241,7 @@ class MovieProvider extends ChangeNotifier {
       }
     } catch (e) {
       debugPrint('❌ Error initializing: $e');
-      _error        = e.toString();
+      _error = e.toString();
       _isDataLoaded = true;
       notifyListeners();
     } finally {
@@ -228,13 +252,14 @@ class MovieProvider extends ChangeNotifier {
   Future<void> _refreshInBackground({bool forceRefresh = false}) async {
     if (_backgroundRefreshDone) return;
     _backgroundRefreshDone = true;
-    await Future.delayed(const Duration(milliseconds: 500));
+    // Give first-screen posters the connection before downloading the catalog.
+    await Future.delayed(const Duration(seconds: 5));
     try {
       debugPrint('🔄 PHASE 2: Background refresh started');
       final freshMovies = await _repository.getAllMovies();
       final needsUpdate = freshMovies.length != _allMovies.length ||
           freshMovies.first.updatedAt != _allMovies.first.updatedAt ||
-          freshMovies.first.title     != _allMovies.first.title;
+          freshMovies.first.title != _allMovies.first.title;
       if (needsUpdate || forceRefresh) {
         debugPrint('📡 Network has new data — updating UI');
         _allMovies = freshMovies;
@@ -255,13 +280,21 @@ class MovieProvider extends ChangeNotifier {
   Future<void> _fetchFromNetwork({bool forceRefresh = false}) async {
     _setLoading(true);
     try {
-      _allMovies = await _repository.getAllMovies();
+      if (forceRefresh) {
+        _allMovies = await _repository.getAllMovies();
+      } else {
+        final firstPage = await _repository.getMoviesPaged(page: 1, limit: 40);
+        _allMovies = firstPage.movies;
+      }
       debugPrint('✅ Loaded ${_allMovies.length} movies from NETWORK');
-      await _cacheService.cacheMovies(_allMovies);
+      if (forceRefresh) await _cacheService.cacheMovies(_allMovies);
       _deriveMetadata();
       await Future.microtask(_buildAllSubLists);
-      _error         = null;
-      _isDataLoaded  = true;
+      if (!forceRefresh && _allMovies.isNotEmpty) {
+        _refreshInBackground();
+      }
+      _error = null;
+      _isDataLoaded = true;
       _dataFetchedAt = DateTime.now();
     } catch (e) {
       _error = e.toString();
@@ -272,7 +305,7 @@ class MovieProvider extends ChangeNotifier {
         _allMovies = cachedMovies;
         _deriveMetadata();
         await Future.microtask(_buildAllSubLists);
-        _isDataLoaded  = true;
+        _isDataLoaded = true;
         _dataFetchedAt = DateTime.now();
       }
     } finally {
@@ -282,12 +315,11 @@ class MovieProvider extends ChangeNotifier {
 
   Future<void> refreshAllData() async {
     debugPrint('🔄 Force refresh requested');
-    _isDataLoaded          = false;
-    _dataFetchedAt         = null;
+    _dataFetchedAt = null;
     _backgroundRefreshDone = false;
     // FIX: also clear the seed cache so sublists always rebuild on force refresh
-    _lastHalfDaySeed           = null;
-    _lastDaySeed               = null;
+    _lastHalfDaySeed = null;
+    _lastDaySeed = null;
     _lastRecommendationVersion = null;
     await initialize(forceRefresh: true);
   }
@@ -297,10 +329,10 @@ class MovieProvider extends ChangeNotifier {
     if (_allMovies.isEmpty) return;
 
     final userSelectedGenres = LocalStorageService.getSelectedGenres();
-    final favoriteIds        = LocalStorageService.getFavorites();
-    final watchlistIds       = LocalStorageService.getWatchlist();
-    final watchedMovies      = LocalStorageService.getWatchedMovies();
-    final currentVersion     = LocalStorageService.getRecommendationVersion();
+    final favoriteIds = LocalStorageService.getFavorites();
+    final watchlistIds = LocalStorageService.getWatchlist();
+    final watchedMovies = LocalStorageService.getWatchedMovies();
+    final currentVersion = LocalStorageService.getRecommendationVersion();
 
     debugPrint('🎯 Building sublists from ${_allMovies.length} movies');
 
@@ -309,10 +341,10 @@ class MovieProvider extends ChangeNotifier {
     _buildLatestMovies();
     _buildRecommendedMovies(
       userSelectedGenres: userSelectedGenres,
-      favoriteIds:        favoriteIds,
-      watchlistIds:       watchlistIds,
-      watchedMovies:      watchedMovies,
-      currentVersion:     currentVersion,
+      favoriteIds: favoriteIds,
+      watchlistIds: watchlistIds,
+      watchedMovies: watchedMovies,
+      currentVersion: currentVersion,
     );
     _rebuildGenreCache();
     _similarMoviesCache.clear();
@@ -321,16 +353,17 @@ class MovieProvider extends ChangeNotifier {
 
   // ── RANDOM ALL ─────────────────────────────────────────────────────────────
   void _buildRandomAllMovies() {
-    _randomAllMovies  = List<MovieModel>.from(_allMovies)..shuffle(Random());
+    _randomAllMovies = List<MovieModel>.from(_allMovies)..shuffle(Random());
     _visibleAllMovies = _randomAllMovies.take(_allMoviesPageSize).toList();
     _hasMoreAllMovies = _randomAllMovies.length > _allMoviesPageSize;
   }
 
   // ── TRENDING ───────────────────────────────────────────────────────────────
   void _buildTrendingMovies() {
-    final daySeed   = _computeDaySeed();
-    _lastDaySeed    = daySeed;
-    _trendingMovies = (List<MovieModel>.from(_allMovies)..shuffle(Random(daySeed)))
+    final daySeed = _computeDaySeed();
+    _lastDaySeed = daySeed;
+    _trendingMovies = (List<MovieModel>.from(_allMovies)
+          ..shuffle(Random(daySeed)))
         .take(10)
         .toList();
   }
@@ -338,10 +371,10 @@ class MovieProvider extends ChangeNotifier {
   // ── LATEST ─────────────────────────────────────────────────────────────────
   void _buildLatestMovies() {
     _latestMovies = (List<MovieModel>.from(_allMovies)
-      ..sort((a, b) {
-        final yc = b.year.compareTo(a.year);
-        return yc != 0 ? yc : b.createdAt.compareTo(a.createdAt);
-      }))
+          ..sort((a, b) {
+            final yc = b.year.compareTo(a.year);
+            return yc != 0 ? yc : b.createdAt.compareTo(a.createdAt);
+          }))
         .take(10)
         .toList();
   }
@@ -354,187 +387,41 @@ class MovieProvider extends ChangeNotifier {
     required List<WatchedMovieModel> watchedMovies,
     required int currentVersion,
   }) {
-    final halfDaySeed = _computeHalfDaySeed();
+    final slot = _computeHalfDaySeed();
+    if (_lastHalfDaySeed == slot &&
+        _lastRecommendationVersion == currentVersion &&
+        _recommendedMovies.isNotEmpty) return;
 
-    // FIX 1: this check is now actually reachable on every initialize() call
-    // because we no longer exit early when _isDataLoaded = true
-    final shouldRotate = _lastHalfDaySeed        != halfDaySeed
-        || _recommendedMovies.isEmpty
-        || _lastRecommendationVersion != currentVersion;
-
-    if (!shouldRotate) {
-      debugPrint('📦 Recommendations current (seed=$halfDaySeed) — skipping rebuild');
-      return;
+    // Pick from the already loaded first page, before the full catalog arrives.
+    final pool = _allMovies.take(40).toList();
+    final genres = userSelectedGenres.map((g) => g.toLowerCase()).toSet();
+    final watched = watchedMovies.map((m) => m.movieId).toSet();
+    // Keep the order stable across slots, then move to the next ten titles.
+    // With a pool of 40, adjacent eight-hour windows do not repeat a movie.
+    final random =
+        Random(LocalStorageService.getRecommendationSeed() ^ currentVersion);
+    pool.shuffle(random);
+    final preferred = pool
+        .where((m) =>
+            genres.contains(m.genre.toLowerCase()) && !watched.contains(m.id))
+        .toList();
+    final others = pool
+        .where((m) =>
+            !genres.contains(m.genre.toLowerCase()) && !watched.contains(m.id))
+        .toList();
+    final candidates = <MovieModel>[...preferred, ...others];
+    candidates.addAll(pool.where((m) => watched.contains(m.id)));
+    if (candidates.isNotEmpty) {
+      final start = (slot * 10) % candidates.length;
+      _recommendedMovies = List.generate(
+        candidates.length < 10 ? candidates.length : 10,
+        (i) => candidates[(start + i) % candidates.length],
+      );
+    } else {
+      _recommendedMovies = [];
     }
-
-    debugPrint('🔀 Rotating recommendations (seed=$halfDaySeed, was=$_lastHalfDaySeed)');
-    _lastHalfDaySeed           = halfDaySeed;
+    _lastHalfDaySeed = slot;
     _lastRecommendationVersion = currentVersion;
-
-    final random = Random(halfDaySeed);
-
-    final movieById = <String, MovieModel>{
-      for (final m in _allMovies) m.id: m
-    };
-
-    final watchedGenreCount   = <String, int>{};
-    final favoriteGenreCount  = <String, int>{};
-    final watchlistGenreCount = <String, int>{};
-    final favoriteActors      = <String, int>{};
-
-    for (final w in watchedMovies) {
-      final m = movieById[w.movieId];
-      if (m == null) continue;
-      watchedGenreCount[m.genre] = (watchedGenreCount[m.genre] ?? 0) + 1;
-      for (final a in m.cast) favoriteActors[a] = (favoriteActors[a] ?? 0) + 1;
-    }
-    for (final id in favoriteIds) {
-      final m = movieById[id];
-      if (m == null) continue;
-      favoriteGenreCount[m.genre] = (favoriteGenreCount[m.genre] ?? 0) + 1;
-      for (final a in m.cast) favoriteActors[a] = (favoriteActors[a] ?? 0) + 1;
-    }
-    for (final id in watchlistIds) {
-      final m = movieById[id];
-      if (m == null) continue;
-      watchlistGenreCount[m.genre] = (watchlistGenreCount[m.genre] ?? 0) + 1;
-    }
-
-    final priorityGenres = <String>[...userSelectedGenres];
-
-    final engagementScore = <String, int>{};
-    for (final e in favoriteGenreCount.entries) {
-      engagementScore[e.key] = (engagementScore[e.key] ?? 0) + e.value * 3;
-    }
-    for (final e in watchlistGenreCount.entries) {
-      engagementScore[e.key] = (engagementScore[e.key] ?? 0) + e.value * 2;
-    }
-    for (final e in watchedGenreCount.entries) {
-      engagementScore[e.key] = (engagementScore[e.key] ?? 0) + e.value;
-    }
-    final sortedEngagement = engagementScore.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    for (final e in sortedEngagement) {
-      if (!priorityGenres.contains(e.key)) priorityGenres.add(e.key);
-    }
-    for (final m in _allMovies) {
-      if (!priorityGenres.contains(m.genre)) priorityGenres.add(m.genre);
-    }
-
-    final topActorNames = (favoriteActors.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value)))
-        .take(10)
-        .map((e) => e.key)
-        .toSet();
-
-    final recentWatched = (watchedMovies.toList()
-      ..sort((a, b) => b.watchedAt.compareTo(a.watchedAt)))
-        .take(3)
-        .map((w) => movieById[w.movieId])
-        .whereType<MovieModel>()
-        .toList();
-
-    final favMovies = favoriteIds
-        .take(5)
-        .map((id) => movieById[id])
-        .whereType<MovieModel>()
-        .toList();
-
-    final watchedSet       = watchedMovies.map((w) => w.movieId).toSet();
-    final favoriteSet      = favoriteIds.toSet();
-    final watchlistSet     = watchlistIds.toSet();
-    final selectedGenreSet = userSelectedGenres.map((g) => g.toLowerCase()).toSet();
-
-    final scores = <MovieModel, double>{};
-
-    for (final movie in _allMovies) {
-      double score        = 0.0;
-      final isFavorited   = favoriteSet.contains(movie.id);
-      final isInWatchlist = watchlistSet.contains(movie.id);
-      final isWatched     = watchedSet.contains(movie.id);
-      final genreLower    = movie.genre.toLowerCase();
-
-      if (selectedGenreSet.isNotEmpty && selectedGenreSet.contains(genreLower)) {
-        final idx = userSelectedGenres
-            .indexWhere((g) => g.toLowerCase() == genreLower);
-        final posBonus =
-        idx >= 0 ? (1.0 - idx * 0.1).clamp(0.0, 1.0) * 0.10 : 0.0;
-        score += 0.30 + posBonus;
-      }
-
-      final gi =
-      priorityGenres.indexWhere((g) => g.toLowerCase() == genreLower);
-      if (gi >= 0) score += (1.0 - gi * 0.04).clamp(0.15, 1.0) * 0.35;
-
-      if (topActorNames.isNotEmpty && movie.cast.isNotEmpty) {
-        final matches = movie.cast.where(topActorNames.contains).length;
-        if (matches > 0) {
-          score += (matches / movie.cast.length).clamp(0.0, 1.0) * 0.20;
-        }
-      }
-
-      if (favMovies.isNotEmpty && !isFavorited) {
-        double maxSim = 0.0;
-        for (final fav in favMovies) {
-          final s = _simScore(fav, movie);
-          if (s > maxSim) maxSim = s;
-        }
-        score += maxSim * 0.15;
-      }
-
-      if (recentWatched.isNotEmpty && !isWatched) {
-        double maxSim = 0.0;
-        for (final w in recentWatched) {
-          final s = _simScore(w, movie);
-          if (s > maxSim) maxSim = s;
-        }
-        score += maxSim * 0.10;
-      }
-
-      final ys = movie.year >= 2024 ? 1.0
-          : movie.year >= 2022      ? 0.85
-          : movie.year >= 2020      ? 0.70
-          : movie.year >= 2015      ? 0.45
-          : 0.2;
-      score += ys * 0.08;
-
-      if (!isWatched)    score += 0.07;
-      if (isInWatchlist) score += 0.05;
-
-      scores[movie] = score;
-    }
-
-    final sorted     = scores.entries.toList()
-      ..sort((a, b) => b.value.compareTo(a.value));
-    final candidates = sorted
-        .take(selectedGenreSet.isNotEmpty ? 40 : 25)
-        .map((e) => e.key)
-        .toList();
-
-    final selected   = <MovieModel>[];
-    final genreCount = <String, int>{};
-
-    int capFor(String genre) {
-      if (selectedGenreSet.isEmpty) return selected.length < 8 ? 2 : 3;
-      return selectedGenreSet.contains(genre.toLowerCase()) ? 3 : 1;
-    }
-
-    for (final m in candidates) {
-      if (selected.length >= 10) break;
-      final gc = genreCount[m.genre] ?? 0;
-      if (gc < capFor(m.genre)) {
-        selected.add(m);
-        genreCount[m.genre] = gc + 1;
-      }
-    }
-    for (final m in candidates) {
-      if (selected.length >= 10) break;
-      if (!selected.contains(m)) selected.add(m);
-    }
-
-    selected.shuffle(random);
-    _recommendedMovies = selected.take(10).toList();
-    debugPrint('✅ Built ${_recommendedMovies.length} recommendations');
   }
 
   // ── GENRE CACHE ────────────────────────────────────────────────────────────
@@ -552,7 +439,7 @@ class MovieProvider extends ChangeNotifier {
 
   List<MovieModel> getCachedGenreMovies(String genre) =>
       _randomGenreCache[genre] ??
-          (getMoviesByGenre(genre)..shuffle(Random())).take(10).toList();
+      (getMoviesByGenre(genre)..shuffle(Random())).take(10).toList();
 
   // ── "ALL MOVIES" PAGINATION ────────────────────────────────────────────────
   void loadMoreAllMovies() {
@@ -573,15 +460,17 @@ class MovieProvider extends ChangeNotifier {
   void _deriveMetadata() {
     final genreSet = <String>{};
     final actorSet = <String>{};
-    final yearSet  = <int>{};
+    final yearSet = <int>{};
     for (final m in _allMovies) {
       if (m.genre.isNotEmpty) genreSet.add(m.genre);
-      for (final a in m.cast) { if (a.isNotEmpty) actorSet.add(a); }
+      for (final a in m.cast) {
+        if (a.isNotEmpty) actorSet.add(a);
+      }
       if (m.year > 0) yearSet.add(m.year);
     }
     _genres = genreSet.toList()..sort();
     _actors = actorSet.toList()..sort();
-    _years  = yearSet.toList()..sort((a, b) => b.compareTo(a));
+    _years = yearSet.toList()..sort((a, b) => b.compareTo(a));
   }
 
   Future<void> fetchGenres({bool forceRefresh = false}) async {
@@ -609,7 +498,7 @@ class MovieProvider extends ChangeNotifier {
   }
 
   void refreshRecommendationsFromWatchHistory() {
-    _lastHalfDaySeed           = null;
+    _lastHalfDaySeed = null;
     _lastRecommendationVersion = null;
     _buildAllSubLists();
     notifyListeners();
@@ -622,28 +511,44 @@ class MovieProvider extends ChangeNotifier {
       _searchResults = [];
     } else {
       final lq = query.toLowerCase().trim();
-      _searchResults = _allMovies
-          .where((m) => m.title.toLowerCase().contains(lq))
-          .toList()
-        ..sort((a, b) {
-          final as_ = a.title.toLowerCase().startsWith(lq);
-          final bs_ = b.title.toLowerCase().startsWith(lq);
-          if (as_ && !bs_) return -1;
-          if (!as_ && bs_) return 1;
-          return a.title.length.compareTo(b.title.length);
-        });
+      _searchResults =
+          _allMovies.where((m) => m.title.toLowerCase().contains(lq)).toList()
+            ..sort((a, b) {
+              final as_ = a.title.toLowerCase().startsWith(lq);
+              final bs_ = b.title.toLowerCase().startsWith(lq);
+              if (as_ && !bs_) return -1;
+              if (!as_ && bs_) return 1;
+              return a.title.length.compareTo(b.title.length);
+            });
     }
     notifyListeners();
   }
 
-  void clearSearch()                 { _searchQuery = ''; _searchResults = []; notifyListeners(); }
-  void setGenreFilter(String? genre) { _selectedGenre = genre; notifyListeners(); }
-  void setYearFilter(int? year)      { _selectedYear  = year;  notifyListeners(); }
-  void clearFilters()                { _selectedGenre = null; _selectedYear = null; notifyListeners(); }
+  void clearSearch() {
+    _searchQuery = '';
+    _searchResults = [];
+    notifyListeners();
+  }
+
+  void setGenreFilter(String? genre) {
+    _selectedGenre = genre;
+    notifyListeners();
+  }
+
+  void setYearFilter(int? year) {
+    _selectedYear = year;
+    notifyListeners();
+  }
+
+  void clearFilters() {
+    _selectedGenre = null;
+    _selectedYear = null;
+    notifyListeners();
+  }
 
   void shuffleAllMovies() {
     if (_allMovies.isEmpty) return;
-    _randomAllMovies  = List<MovieModel>.from(_allMovies)..shuffle(Random());
+    _randomAllMovies = List<MovieModel>.from(_allMovies)..shuffle(Random());
     _visibleAllMovies = _randomAllMovies.take(_allMoviesPageSize).toList();
     _hasMoreAllMovies = _randomAllMovies.length > _allMoviesPageSize;
     notifyListeners();
@@ -667,8 +572,8 @@ class MovieProvider extends ChangeNotifier {
       return (_allMovies
           .where((m) => m.id != movieId && m.genre == current.genre)
           .toList()
-        ..sort((a, b) =>
-            _simScore(current, b).compareTo(_simScore(current, a))));
+        ..sort(
+            (a, b) => _simScore(current, b).compareTo(_simScore(current, a))));
     } catch (_) {
       return [];
     }
@@ -677,7 +582,7 @@ class MovieProvider extends ChangeNotifier {
   Future<List<MovieModel>> getSimilarMovies(String movieId) async {
     if (_isSimilarCacheValid(movieId)) return _similarMoviesCache[movieId]!;
     final r = getAllSimilarMoviesRanked(movieId);
-    _similarMoviesCache[movieId]     = r;
+    _similarMoviesCache[movieId] = r;
     _similarMoviesCacheTime[movieId] = DateTime.now();
     return r;
   }
@@ -685,7 +590,7 @@ class MovieProvider extends ChangeNotifier {
   List<MovieModel> getSimilarMoviesSync(String movieId) {
     if (_isSimilarCacheValid(movieId)) return _similarMoviesCache[movieId]!;
     final r = getAllSimilarMoviesRanked(movieId);
-    _similarMoviesCache[movieId]     = r;
+    _similarMoviesCache[movieId] = r;
     _similarMoviesCacheTime[movieId] = DateTime.now();
     return r;
   }
@@ -702,49 +607,85 @@ class MovieProvider extends ChangeNotifier {
     s += _titleJaccard(a.title.toLowerCase(), b.title.toLowerCase()) * 0.50;
     final ac = a.cast.map((c) => c.toLowerCase()).toSet();
     final bc = b.cast.map((c) => c.toLowerCase()).toSet();
-    final u  = ac.union(bc).length;
+    final u = ac.union(bc).length;
     s += (u > 0 ? ac.intersection(bc).length / u : 0.0) * 0.25;
     final yd = (a.year - b.year).abs();
-    s += (yd == 0 ? 1.0 : yd <= 2 ? 0.8 : yd <= 5 ? 0.5 : yd <= 10 ? 0.3 : 0.1) * 0.15;
-    s += (a.distributor.toLowerCase() == b.distributor.toLowerCase() ? 1.0 : 0.0) * 0.10;
+    s += (yd == 0
+            ? 1.0
+            : yd <= 2
+                ? 0.8
+                : yd <= 5
+                    ? 0.5
+                    : yd <= 10
+                        ? 0.3
+                        : 0.1) *
+        0.15;
+    s += (a.distributor.toLowerCase() == b.distributor.toLowerCase()
+            ? 1.0
+            : 0.0) *
+        0.10;
     return s;
   }
 
   double _titleJaccard(String a, String b) {
     if (a == b) return 1.0;
     if (a.contains(b) || b.contains(a)) return 0.9;
-    const sw = {'the','a','an','of','in','on','at','to','and','or','is','it'};
-    final aw = a.split(RegExp(r'\s+')).where((w) => !sw.contains(w) && w.isNotEmpty).toSet();
-    final bw = b.split(RegExp(r'\s+')).where((w) => !sw.contains(w) && w.isNotEmpty).toSet();
-    final u  = aw.union(bw).length;
+    const sw = {
+      'the',
+      'a',
+      'an',
+      'of',
+      'in',
+      'on',
+      'at',
+      'to',
+      'and',
+      'or',
+      'is',
+      'it'
+    };
+    final aw = a
+        .split(RegExp(r'\s+'))
+        .where((w) => !sw.contains(w) && w.isNotEmpty)
+        .toSet();
+    final bw = b
+        .split(RegExp(r'\s+'))
+        .where((w) => !sw.contains(w) && w.isNotEmpty)
+        .toSet();
+    final u = aw.union(bw).length;
     return (u > 0 ? aw.intersection(bw).length / u : 0.0).clamp(0.0, 1.0);
   }
 
   // ── MISC ───────────────────────────────────────────────────────────────────
-  void _setLoading(bool v) { _isLoading = v; notifyListeners(); }
+  void _setLoading(bool v) {
+    _isLoading = v;
+    notifyListeners();
+  }
 
   void resetDataLoaded() {
-    _isDataLoaded              = false;
-    _isInitializing            = false;
-    _dataFetchedAt             = null;
-    _lastHalfDaySeed           = null;
-    _lastDaySeed               = null;
+    _isDataLoaded = false;
+    _isInitializing = false;
+    _dataFetchedAt = null;
+    _lastHalfDaySeed = null;
+    _lastDaySeed = null;
     _lastRecommendationVersion = null;
-    _allMovies                 = [];
-    _randomAllMovies           = [];
-    _visibleAllMovies          = [];
-    _hasMoreAllMovies          = false;
-    _trendingMovies            = [];
-    _latestMovies              = [];
-    _recommendedMovies         = [];
-    _genres = []; _actors = []; _years = [];
+    _allMovies = [];
+    _randomAllMovies = [];
+    _visibleAllMovies = [];
+    _hasMoreAllMovies = false;
+    _trendingMovies = [];
+    _latestMovies = [];
+    _recommendedMovies = [];
+    _genres = [];
+    _actors = [];
+    _years = [];
     _randomGenreCache.clear();
     _similarMoviesCache.clear();
     _similarMoviesCacheTime.clear();
-    _selectedGenre         = null;
-    _selectedYear          = null;
-    _searchQuery           = '';
-    _searchResults         = [];
+    _selectedGenre = null;
+    _selectedYear = null;
+    _searchQuery = '';
+    _searchResults = [];
     _backgroundRefreshDone = false;
     notifyListeners();
   }

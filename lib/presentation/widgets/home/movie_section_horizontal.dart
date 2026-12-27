@@ -38,7 +38,7 @@ class MovieSectionHorizontal extends StatelessWidget {
             itemCount: movies.length,
             addAutomaticKeepAlives: true,
             addRepaintBoundaries: true,
-            cacheExtent: 500,
+            cacheExtent: 150,
             itemBuilder: (context, index) {
               return Padding(
                 padding: const EdgeInsets.only(right: 12),

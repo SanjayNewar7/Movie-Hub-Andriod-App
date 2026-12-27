@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -12,12 +13,19 @@ import 'package:movie_hub/presentation/providers/onboarding_provider.dart';
 import 'package:movie_hub/presentation/providers/favorite_provider.dart';
 import 'package:movie_hub/presentation/providers/user_preferences_provider.dart';
 import 'package:movie_hub/data/services/local_storage_service.dart';
+import 'package:movie_hub/data/services/movie_reminder_service.dart';
+import 'package:movie_hub/data/services/app_activity_service.dart';
+import 'package:movie_hub/data/services/resolution_notification_service.dart';
+import 'package:movie_hub/data/services/device_inbox_service.dart';
 import 'package:movie_hub/presentation/providers/rating_provider.dart';
 import 'package:movie_hub/presentation/providers/stats_provider.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   await LocalStorageService.init();
+  await MovieReminderService.instance.initialize();
+  await ResolutionNotificationService.initialize();
 
   // Optimized image cache configuration
   PaintingBinding.instance.imageCache.maximumSize = 200;
@@ -56,11 +64,14 @@ class _MovieHubAppState extends State<MovieHubApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    AppActivityService.instance.resume();
+    unawaited(DeviceInboxService.instance.initialize());
     RendererBinding.instance.allowFirstFrame();
   }
 
   @override
   void dispose() {
+    AppActivityService.instance.pause();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -72,6 +83,18 @@ class _MovieHubAppState extends State<MovieHubApp> with WidgetsBindingObserver {
     PaintingBinding.instance.imageCache.clear();
     PaintingBinding.instance.imageCache.clearLiveImages();
     imageCache.clear();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      AppActivityService.instance.resume();
+      unawaited(DeviceInboxService.instance.initialize());
+    }
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      AppActivityService.instance.pause();
+    }
   }
 
   @override

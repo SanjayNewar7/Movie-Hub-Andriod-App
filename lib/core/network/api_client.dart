@@ -121,6 +121,7 @@ class ApiClient {
         queryParameters: params.isEmpty ? null : params,
       );
 
+
       return ApiResponse.fromJson(response.data as Map<String, dynamic>);
     } on DioException catch (e) {
       throw _handleError(e);

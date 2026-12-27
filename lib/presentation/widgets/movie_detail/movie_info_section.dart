@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:movie_hub/data/models/movie_model.dart';
 import 'package:movie_hub/core/constants/app_colors.dart';
+import 'package:movie_hub/core/utils/poster_url.dart';
 
 class MovieInfoSection extends StatelessWidget {
   final MovieModel movie;
@@ -22,7 +23,7 @@ class MovieInfoSection extends StatelessWidget {
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
             child: CachedNetworkImage(
-              imageUrl: movie.thumbnail,
+              imageUrl: posterUrl(movie.thumbnail, width: 400),
               width: 100,
               height: 140,
               fit: BoxFit.cover,

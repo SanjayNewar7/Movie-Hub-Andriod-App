@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:movie_hub/data/services/movie_feedback_service.dart';
 import 'package:movie_hub/data/services/local_storage_service.dart';
 
 class FavoriteProvider extends ChangeNotifier {
@@ -16,6 +18,12 @@ class FavoriteProvider extends ChangeNotifier {
     _favorites = LocalStorageService.getFavorites();
     _watchlist = LocalStorageService.getWatchlist();
     notifyListeners();
+    _syncFavorites();
+  }
+
+  void _syncFavorites() {
+    unawaited(MovieFeedbackService.syncFavorites(List<String>.of(_favorites))
+        .catchError((Object _) {}));
   }
 
   bool isFavorite(String movieId) => _favorites.contains(movieId);
@@ -29,6 +37,7 @@ class FavoriteProvider extends ChangeNotifier {
     }
     await LocalStorageService.setFavorites(_favorites);
     notifyListeners();
+    _syncFavorites();
   }
 
   Future<void> toggleWatchlist(String movieId) async {
@@ -45,6 +54,7 @@ class FavoriteProvider extends ChangeNotifier {
     _favorites.clear();
     await LocalStorageService.setFavorites([]);
     notifyListeners();
+    _syncFavorites();
   }
 
   Future<void> clearWatchlist() async {
@@ -59,5 +69,6 @@ class FavoriteProvider extends ChangeNotifier {
     await LocalStorageService.setFavorites([]);
     await LocalStorageService.setWatchlist([]);
     notifyListeners();
+    _syncFavorites();
   }
 }

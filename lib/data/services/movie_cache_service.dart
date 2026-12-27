@@ -39,7 +39,7 @@ import 'package:movie_hub/data/models/movie_model.dart';
 
 // Encodes the full cache payload to UTF-8 bytes off the main thread.
 Uint8List _encodeCache(Map<String, dynamic> payload) {
-  return utf8.encode(jsonEncode(payload)) as Uint8List;
+  return Uint8List.fromList(utf8.encode(jsonEncode(payload)));
 }
 
 // Decodes raw bytes → List<MovieModel> entirely off the main thread.
@@ -144,7 +144,10 @@ class MovieCacheService {
     try {
       final path = await _cachePath;
       final file = File(path);
-      if (!await file.exists()) { _memValidityFlag = false; return false; }
+      if (!await file.exists()) {
+        _memValidityFlag = false;
+        return false;
+      }
 
       // Only read the first 80 bytes to extract the timestamp quickly
       // The file starts with: {"timestamp":"2024-07-01T00:00:00.000Z",...}
@@ -154,10 +157,16 @@ class MovieCacheService {
 
       final partial = utf8.decode(header, allowMalformed: true);
       final tsMatch = RegExp(r'"timestamp":"([^"]+)"').firstMatch(partial);
-      if (tsMatch == null) { _memValidityFlag = false; return false; }
+      if (tsMatch == null) {
+        _memValidityFlag = false;
+        return false;
+      }
 
       final lastCached = DateTime.tryParse(tsMatch.group(1)!);
-      if (lastCached == null) { _memValidityFlag = false; return false; }
+      if (lastCached == null) {
+        _memValidityFlag = false;
+        return false;
+      }
 
       final valid = DateTime.now().difference(lastCached) < _cacheDuration;
       _memValidityFlag = valid;
@@ -187,8 +196,8 @@ class MovieCacheService {
       if (lastCached == null) return 'Unknown';
 
       final diff = DateTime.now().difference(lastCached);
-      if (diff.inHours < 1)  return '${diff.inMinutes} minutes ago';
-      if (diff.inDays  < 1)  return '${diff.inHours} hours ago';
+      if (diff.inHours < 1) return '${diff.inMinutes} minutes ago';
+      if (diff.inDays < 1) return '${diff.inHours} hours ago';
       return '${diff.inDays} days ago';
     } catch (e) {
       return 'Unknown';

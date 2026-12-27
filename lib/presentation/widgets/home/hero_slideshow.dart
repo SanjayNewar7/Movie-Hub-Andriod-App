@@ -34,11 +34,10 @@ class _HeroSlideshowState extends State<HeroSlideshow> {
     super.initState();
     _pageController = PageController(viewportFraction: 1.0);
     _startAutoPlay();
-    _preloadImages();
   }
 
   void _startAutoPlay() {
-    _autoPlayTimer = Timer.periodic(const Duration(seconds: 4), (_) {
+    _autoPlayTimer = Timer.periodic(const Duration(seconds: 8), (_) {
       if (!mounted || _movies.isEmpty) return;
       final next = (_currentIndex + 1) % _movies.length;
       _pageController.animateToPage(
@@ -47,28 +46,6 @@ class _HeroSlideshowState extends State<HeroSlideshow> {
         curve: Curves.easeInOut,
       );
     });
-  }
-
-  void _preloadImages() {
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      for (int i = 0; i < _movies.length && i < 3; i++) {
-        if (_movies.isNotEmpty) {
-          precacheImage(NetworkImage(_movies[i].thumbnail), context);
-        }
-      }
-    });
-  }
-
-  void _preloadAdjacentImages(int currentIndex) {
-    final indicesToPreload = [
-      currentIndex - 1,
-      currentIndex + 1,
-      currentIndex + 2,
-    ].where((i) => i >= 0 && i < _movies.length);
-
-    for (final index in indicesToPreload) {
-      precacheImage(NetworkImage(_movies[index].thumbnail), context);
-    }
   }
 
   @override
@@ -83,7 +60,8 @@ class _HeroSlideshowState extends State<HeroSlideshow> {
     if (_movies.isEmpty) return const SizedBox.shrink();
 
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final primaryColor =
+        isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
 
     // Calculate optimal cache size for hero images (larger display = larger cache)
     final screenWidth = MediaQuery.of(context).size.width;
@@ -129,7 +107,6 @@ class _HeroSlideshowState extends State<HeroSlideshow> {
             itemCount: _movies.length,
             onPageChanged: (i) {
               setState(() => _currentIndex = i);
-              _preloadAdjacentImages(i);
             },
             itemBuilder: (context, index) {
               final movie = _movies[index];
@@ -200,7 +177,8 @@ class _HeroSlideshowState extends State<HeroSlideshow> {
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 8, vertical: 3),
                                 decoration: BoxDecoration(
                                   color: primaryColor.withOpacity(0.85),
                                   borderRadius: BorderRadius.circular(6),

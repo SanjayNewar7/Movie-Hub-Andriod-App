@@ -20,7 +20,8 @@ import '../../data/models/movie_model.dart';
 // ─────────────────────────────────────────────────────────────────────────────
 
 class InternetConnectionService {
-  static final InternetConnectionService _instance = InternetConnectionService._internal();
+  static final InternetConnectionService _instance =
+      InternetConnectionService._internal();
   factory InternetConnectionService() => _instance;
   InternetConnectionService._internal();
 
@@ -30,17 +31,24 @@ class InternetConnectionService {
   bool _isDialogShowing = false;
   BuildContext? _dialogContext;
 
-  void startMonitoring(Function(bool isConnected) onConnectionChange, BuildContext context) {
+  void startMonitoring(
+      Function(bool isConnected) onConnectionChange, BuildContext context) {
     _subscription?.cancel();
-    _subscription = _connectivity.onConnectivityChanged.listen((ConnectivityResult result) {
+    _subscription =
+        _connectivity.onConnectivityChanged.listen((ConnectivityResult result) {
       final bool isConnected = result != ConnectivityResult.none;
       onConnectionChange(isConnected);
 
-      if (!isConnected && !_dialogDismissed && !_isDialogShowing && mounted(context)) {
+      if (!isConnected &&
+          !_dialogDismissed &&
+          !_isDialogShowing &&
+          mounted(context)) {
         _showNoInternetDialog(context);
       } else if (isConnected) {
         _dialogDismissed = false;
-        if (_isDialogShowing && _dialogContext != null && mounted(_dialogContext!)) {
+        if (_isDialogShowing &&
+            _dialogContext != null &&
+            mounted(_dialogContext!)) {
           Navigator.of(_dialogContext!).pop();
           _isDialogShowing = false;
           _dialogContext = null;
@@ -82,7 +90,10 @@ class InternetConnectionService {
     final ConnectivityResult result = await _connectivity.checkConnectivity();
     final bool isConnected = result != ConnectivityResult.none;
 
-    if (!isConnected && !_dialogDismissed && !_isDialogShowing && mounted(context)) {
+    if (!isConnected &&
+        !_dialogDismissed &&
+        !_isDialogShowing &&
+        mounted(context)) {
       _showNoInternetDialog(context);
     }
   }
@@ -141,7 +152,8 @@ class _NoInternetDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final primaryColor =
+        isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
 
     return Dialog(
       backgroundColor: Colors.transparent,
@@ -169,13 +181,13 @@ class _NoInternetDialog extends StatelessWidget {
                           end: Alignment.bottomRight,
                           colors: isDarkMode
                               ? [
-                            Colors.grey[900]!.withValues(alpha: 0.45),
-                            Colors.black.withValues(alpha: 0.55),
-                          ]
+                                  Colors.grey[900]!.withValues(alpha: 0.45),
+                                  Colors.black.withValues(alpha: 0.55),
+                                ]
                               : [
-                            Colors.white.withValues(alpha: 0.25),
-                            Colors.grey[100]!.withValues(alpha: 0.35),
-                          ],
+                                  Colors.white.withValues(alpha: 0.25),
+                                  Colors.grey[100]!.withValues(alpha: 0.35),
+                                ],
                         ),
                       ),
                     ),
@@ -255,7 +267,9 @@ class _NoInternetDialog extends StatelessWidget {
                             'Please check your internet connection and try again.',
                             style: TextStyle(
                               fontSize: 14,
-                              color: isDarkMode ? Colors.grey[400] : Colors.black87,
+                              color: isDarkMode
+                                  ? Colors.grey[400]
+                                  : Colors.black87,
                               height: 1.4,
                             ),
                             textAlign: TextAlign.center,
@@ -274,11 +288,13 @@ class _NoInternetDialog extends StatelessWidget {
                                     onDismiss();
                                   },
                                   style: TextButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 12),
                                     shape: RoundedRectangleBorder(
                                       borderRadius: BorderRadius.circular(12),
                                       side: BorderSide(
-                                        color: primaryColor.withValues(alpha: 0.5),
+                                        color:
+                                            primaryColor.withValues(alpha: 0.5),
                                         width: 1,
                                       ),
                                     ),
@@ -286,7 +302,9 @@ class _NoInternetDialog extends StatelessWidget {
                                   child: Text(
                                     'Dismiss',
                                     style: TextStyle(
-                                      color: isDarkMode ? Colors.grey[400] : Colors.black87,
+                                      color: isDarkMode
+                                          ? Colors.grey[400]
+                                          : Colors.black87,
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
@@ -300,7 +318,8 @@ class _NoInternetDialog extends StatelessWidget {
                                 child: ElevatedButton(
                                   onPressed: () async {
                                     final ConnectivityResult result =
-                                    await Connectivity().checkConnectivity();
+                                        await Connectivity()
+                                            .checkConnectivity();
                                     final bool isConnected =
                                         result != ConnectivityResult.none;
 
@@ -308,11 +327,14 @@ class _NoInternetDialog extends StatelessWidget {
                                       Navigator.of(context).pop();
                                       onDismiss();
                                       if (context.mounted) {
-                                        context.read<MovieProvider>().refreshAllData();
+                                        context
+                                            .read<MovieProvider>()
+                                            .refreshAllData();
                                       }
                                     } else {
                                       if (context.mounted) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
+                                        ScaffoldMessenger.of(context)
+                                            .showSnackBar(
                                           SnackBar(
                                             content: const Text(
                                               'Still no internet connection',
@@ -326,16 +348,19 @@ class _NoInternetDialog extends StatelessWidget {
                                                 : Colors.red,
                                             behavior: SnackBarBehavior.floating,
                                             shape: RoundedRectangleBorder(
-                                              borderRadius: BorderRadius.circular(10),
+                                              borderRadius:
+                                                  BorderRadius.circular(10),
                                             ),
-                                            duration: const Duration(seconds: 2),
+                                            duration:
+                                                const Duration(seconds: 2),
                                           ),
                                         );
                                       }
                                     }
                                   },
                                   style: ElevatedButton.styleFrom(
-                                    padding: const EdgeInsets.symmetric(vertical: 12),
+                                    padding: const EdgeInsets.symmetric(
+                                        vertical: 12),
                                     backgroundColor: primaryColor,
                                     foregroundColor: Colors.white,
                                     shape: RoundedRectangleBorder(
@@ -345,7 +370,8 @@ class _NoInternetDialog extends StatelessWidget {
                                   ),
                                   child: const Text(
                                     'Try Again',
-                                    style: TextStyle(fontWeight: FontWeight.bold),
+                                    style:
+                                        TextStyle(fontWeight: FontWeight.bold),
                                   ),
                                 ),
                               ),
@@ -364,8 +390,6 @@ class _NoInternetDialog extends StatelessWidget {
     );
   }
 }
-
-
 
 // ─────────────────────────────────────────────────────────────────────────────
 // ROOT CAUSES FIXED IN THIS FILE
@@ -423,17 +447,16 @@ class _HomeScreenState extends State<HomeScreen> {
   final FocusNode _searchFocusNode = FocusNode();
   final TextEditingController _searchController = TextEditingController();
   final Debouncer _debouncer = Debouncer(milliseconds: 300);
-  final InternetConnectionService _internetService = InternetConnectionService();
+  final InternetConnectionService _internetService =
+      InternetConnectionService();
 
   String? _selectedCategory;
-  bool _imagesPreloaded = false;
 
   @override
   void initState() {
     super.initState();
     // Schedule preload ONCE — not inside the builder where it fires every frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _preloadInitialImages();
       _startInternetMonitoring();
     });
   }
@@ -457,20 +480,9 @@ class _HomeScreenState extends State<HomeScreen> {
     super.dispose();
   }
 
-  void _preloadInitialImages() {
-    if (_imagesPreloaded || !mounted) return;
-    final provider = context.read<MovieProvider>();
-    for (final m in provider.recommendedMovies.take(6)) {
-      precacheImage(NetworkImage(m.thumbnail), context);
-    }
-    for (final m in provider.trendingMovies.take(4)) {
-      precacheImage(NetworkImage(m.thumbnail), context);
-    }
-    _imagesPreloaded = true;
-  }
-
   void _handleSearch(String query) {
-    _debouncer.run(() => context.read<MovieProvider>().searchMovies(query.trim()));
+    _debouncer
+        .run(() => context.read<MovieProvider>().searchMovies(query.trim()));
   }
 
   void _navigateToSearchResults(String query) {
@@ -492,14 +504,16 @@ class _HomeScreenState extends State<HomeScreen> {
   // ── Category drawer ────────────────────────────────────────────────────────
   void _showCategoryDrawer(BuildContext context, List<String> genres) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final primaryColor =
+        isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
 
     showModalBottomSheet(
       context: context,
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (_) => Container(
-        constraints: BoxConstraints(maxHeight: MediaQuery.of(context).size.height * 0.65),
+        constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.65),
         decoration: BoxDecoration(
           color: isDarkMode ? const Color(0xFF1C1C1E) : Colors.white,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(22)),
@@ -509,7 +523,8 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             Container(
               margin: const EdgeInsets.only(top: 12),
-              width: 40, height: 4,
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
                 color: isDarkMode ? Colors.grey[700] : Colors.grey[400],
                 borderRadius: BorderRadius.circular(2),
@@ -531,7 +546,8 @@ class _HomeScreenState extends State<HomeScreen> {
             const SizedBox(height: 8),
             Flexible(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 shrinkWrap: true,
                 children: [
                   _CategoryTile(
@@ -540,16 +556,22 @@ class _HomeScreenState extends State<HomeScreen> {
                     isSelected: _selectedCategory == null,
                     primaryColor: primaryColor,
                     isDarkMode: isDarkMode,
-                    onTap: () { setState(() => _selectedCategory = null); Navigator.pop(context); },
+                    onTap: () {
+                      setState(() => _selectedCategory = null);
+                      Navigator.pop(context);
+                    },
                   ),
                   ...genres.map((genre) => _CategoryTile(
-                    label: genre,
-                    icon: _genreIcon(genre),
-                    isSelected: _selectedCategory == genre,
-                    primaryColor: primaryColor,
-                    isDarkMode: isDarkMode,
-                    onTap: () { setState(() => _selectedCategory = genre); Navigator.pop(context); },
-                  )),
+                        label: genre,
+                        icon: _genreIcon(genre),
+                        isSelected: _selectedCategory == genre,
+                        primaryColor: primaryColor,
+                        isDarkMode: isDarkMode,
+                        onTap: () {
+                          setState(() => _selectedCategory = genre);
+                          Navigator.pop(context);
+                        },
+                      )),
                 ],
               ),
             ),
@@ -562,19 +584,32 @@ class _HomeScreenState extends State<HomeScreen> {
 
   IconData _genreIcon(String genre) {
     switch (genre.toLowerCase()) {
-      case 'action':    return Icons.local_fire_department_outlined;
-      case 'sci-fi':    return Icons.rocket_launch_outlined;
-      case 'horror':    return Icons.dark_mode_outlined;
-      case 'drama':     return Icons.theater_comedy_outlined;
-      case 'animation': return Icons.animation;
-      case 'anime':     return Icons.ac_unit_outlined;
-      case 'comedy':    return Icons.sentiment_very_satisfied_outlined;
-      case 'romance':   return Icons.favorite_border;
-      case 'thriller':  return Icons.visibility_outlined;
-      case 'adventure': return Icons.explore_outlined;
-      case 'fantasy':   return Icons.auto_awesome_outlined;
-      case 'crime':     return Icons.gavel_outlined;
-      default:          return Icons.movie_filter_outlined;
+      case 'action':
+        return Icons.local_fire_department_outlined;
+      case 'sci-fi':
+        return Icons.rocket_launch_outlined;
+      case 'horror':
+        return Icons.dark_mode_outlined;
+      case 'drama':
+        return Icons.theater_comedy_outlined;
+      case 'animation':
+        return Icons.animation;
+      case 'anime':
+        return Icons.ac_unit_outlined;
+      case 'comedy':
+        return Icons.sentiment_very_satisfied_outlined;
+      case 'romance':
+        return Icons.favorite_border;
+      case 'thriller':
+        return Icons.visibility_outlined;
+      case 'adventure':
+        return Icons.explore_outlined;
+      case 'fantasy':
+        return Icons.auto_awesome_outlined;
+      case 'crime':
+        return Icons.gavel_outlined;
+      default:
+        return Icons.movie_filter_outlined;
     }
   }
 
@@ -582,7 +617,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final isDarkMode = Theme.of(context).brightness == Brightness.dark;
-    final primaryColor = isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final primaryColor =
+        isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
 
     return Scaffold(
       body: RefreshIndicator(
@@ -591,10 +627,14 @@ class _HomeScreenState extends State<HomeScreen> {
           slivers: [
             // Transparent zero-height app bar
             SliverAppBar(
-              floating: true, pinned: false, snap: false, elevation: 0,
+              floating: true,
+              pinned: false,
+              snap: false,
+              elevation: 0,
               backgroundColor: Theme.of(context).scaffoldBackgroundColor,
               flexibleSpace: const SizedBox.shrink(),
-              expandedHeight: 0, toolbarHeight: 0,
+              expandedHeight: 0,
+              toolbarHeight: 0,
             ),
 
             // Welcome header
@@ -602,55 +642,81 @@ class _HomeScreenState extends State<HomeScreen> {
               child: Consumer2<UserPreferencesProvider, MovieProvider>(
                 builder: (context, prefs, movies, _) => Padding(
                   padding: const EdgeInsets.fromLTRB(16, 16, 20, 4),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
-                    GestureDetector(
-                      onTap: () => _showCategoryDrawer(context, movies.genres),
-                      child: Container(
-                        padding: const EdgeInsets.all(10),
-                        margin: const EdgeInsets.only(right: 12),
-                        decoration: BoxDecoration(
-                          color: _selectedCategory != null
-                              ? primaryColor.withValues(alpha: 0.12)
-                              : (isDarkMode ? Colors.grey[800] : Colors.grey[100]),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: _selectedCategory != null
-                                ? primaryColor.withValues(alpha: 0.4) : Colors.transparent,
-                            width: 1.2,
+                  child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        GestureDetector(
+                          onTap: () =>
+                              _showCategoryDrawer(context, movies.genres),
+                          child: Container(
+                            padding: const EdgeInsets.all(10),
+                            margin: const EdgeInsets.only(right: 12),
+                            decoration: BoxDecoration(
+                              color: _selectedCategory != null
+                                  ? primaryColor.withValues(alpha: 0.12)
+                                  : (isDarkMode
+                                      ? Colors.grey[800]
+                                      : Colors.grey[100]),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: _selectedCategory != null
+                                    ? primaryColor.withValues(alpha: 0.4)
+                                    : Colors.transparent,
+                                width: 1.2,
+                              ),
+                            ),
+                            child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  _HamburgerLine(
+                                      color: _selectedCategory != null
+                                          ? primaryColor
+                                          : (isDarkMode
+                                              ? Colors.white70
+                                              : Colors.black87),
+                                      width: 18),
+                                  const SizedBox(height: 4),
+                                  _HamburgerLine(
+                                      color: _selectedCategory != null
+                                          ? primaryColor
+                                          : (isDarkMode
+                                              ? Colors.white70
+                                              : Colors.black87),
+                                      width: 14),
+                                  const SizedBox(height: 4),
+                                  _HamburgerLine(
+                                      color: _selectedCategory != null
+                                          ? primaryColor
+                                          : (isDarkMode
+                                              ? Colors.white70
+                                              : Colors.black87),
+                                      width: 10),
+                                ]),
                           ),
                         ),
-                        child: Column(mainAxisSize: MainAxisSize.min, children: [
-                          _HamburgerLine(
-                              color: _selectedCategory != null ? primaryColor
-                                  : (isDarkMode ? Colors.white70 : Colors.black87), width: 18),
-                          const SizedBox(height: 4),
-                          _HamburgerLine(
-                              color: _selectedCategory != null ? primaryColor
-                                  : (isDarkMode ? Colors.white70 : Colors.black87), width: 14),
-                          const SizedBox(height: 4),
-                          _HamburgerLine(
-                              color: _selectedCategory != null ? primaryColor
-                                  : (isDarkMode ? Colors.white70 : Colors.black87), width: 10),
-                        ]),
-                      ),
-                    ),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text('Welcome Back!',
-                            style: TextStyle(
-                                fontFamily: 'DarkGrotesque', fontSize: 24,
-                                fontWeight: FontWeight.bold,
-                                color: Theme.of(context).colorScheme.primary,
-                                height: 1.1)),
-                        const SizedBox(height: 3),
-                        Text(prefs.welcomeMessage,
-                            style: TextStyle(
-                                fontFamily: 'DarkGrotesque', fontSize: 15,
-                                color: Colors.grey[600],
-                                fontWeight: FontWeight.w500)),
+                        Expanded(
+                          child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Welcome Back!',
+                                    style: TextStyle(
+                                        fontFamily: 'DarkGrotesque',
+                                        fontSize: 24,
+                                        fontWeight: FontWeight.bold,
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary,
+                                        height: 1.1)),
+                                const SizedBox(height: 3),
+                                Text(prefs.welcomeMessage,
+                                    style: TextStyle(
+                                        fontFamily: 'DarkGrotesque',
+                                        fontSize: 15,
+                                        color: Colors.grey[600],
+                                        fontWeight: FontWeight.w500)),
+                              ]),
+                        ),
                       ]),
-                    ),
-                  ]),
                 ),
               ),
             ),
@@ -663,7 +729,9 @@ class _HomeScreenState extends State<HomeScreen> {
                   controller: _searchController,
                   focusNode: _searchFocusNode,
                   onChanged: _handleSearch,
-                  onSearch: (q) { if (q.trim().isNotEmpty) _navigateToSearchResults(q); },
+                  onSearch: (q) {
+                    if (q.trim().isNotEmpty) _navigateToSearchResults(q);
+                  },
                   onFilterTap: () => _showFilterBottomSheet(context),
                 ),
               ),
@@ -673,24 +741,33 @@ class _HomeScreenState extends State<HomeScreen> {
             if (_selectedCategory != null)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                   child: Row(children: [
                     Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
                       decoration: BoxDecoration(
                         color: primaryColor.withValues(alpha: 0.12),
                         borderRadius: BorderRadius.circular(20),
-                        border: Border.all(color: primaryColor.withValues(alpha: 0.4), width: 1),
+                        border: Border.all(
+                            color: primaryColor.withValues(alpha: 0.4),
+                            width: 1),
                       ),
                       child: Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(_genreIcon(_selectedCategory!), size: 14, color: primaryColor),
+                        Icon(_genreIcon(_selectedCategory!),
+                            size: 14, color: primaryColor),
                         const SizedBox(width: 6),
                         Text(_selectedCategory!,
-                            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: primaryColor)),
+                            style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: primaryColor)),
                         const SizedBox(width: 6),
                         GestureDetector(
                           onTap: () => setState(() => _selectedCategory = null),
-                          child: Icon(Icons.close, size: 14, color: primaryColor),
+                          child:
+                              Icon(Icons.close, size: 14, color: primaryColor),
                         ),
                       ]),
                     ),
@@ -725,20 +802,76 @@ class _HomeScreenState extends State<HomeScreen> {
                   onViewAll: () => _pushAllMovies(context),
                 ),
               ),
-              _HorizontalRowSliver(label: 'Trending Now', selector: (p) => p.trendingMovies, showGenre: true, viewAll: () => _pushAllMovies(context)),
-              _HorizontalRowSliver(label: 'Latest Releases', selector: (p) => p.latestMovies, showGenre: true, viewAll: () => _pushAllMovies(context)),
-              _HorizontalRowSliver(label: 'Drama Movies', selector: (p) => p.getMoviesByGenreRandom('Drama'), showGenre: false, viewAll: () => _pushGenre(context, 'Drama')),
-              _HorizontalRowSliver(label: 'Romance Movies', selector: (p) => p.getMoviesByGenreRandom('Romance'), showGenre: false, viewAll: () => _pushGenre(context, 'Romance')),
-              _HorizontalRowSliver(label: 'Action Movies', selector: (p) => p.getMoviesByGenreRandom('Action'), showGenre: false, viewAll: () => _pushGenre(context, 'Action')),
-              _HorizontalRowSliver(label: 'Thriller Movies', selector: (p) => p.getMoviesByGenreRandom('Thriller'), showGenre: false, viewAll: () => _pushGenre(context, 'Thriller')),
-              _HorizontalRowSliver(label: 'Comedy Movies', selector: (p) => p.getMoviesByGenreRandom('Comedy'), showGenre: false, viewAll: () => _pushGenre(context, 'Comedy')),
-              _HorizontalRowSliver(label: 'Animation Movies', selector: (p) => p.getMoviesByGenreRandom('Animation'), showGenre: false, viewAll: () => _pushGenre(context, 'Animation')),
-              _HorizontalRowSliver(label: 'Anime Movies', selector: (p) => p.getMoviesByGenreRandom('Anime'), showGenre: false, viewAll: () => _pushGenre(context, 'Anime')),
-              _HorizontalRowSliver(label: 'Crime Movies', selector: (p) => p.getMoviesByGenreRandom('Crime'), showGenre: false, viewAll: () => _pushGenre(context, 'Crime')),
-              _HorizontalRowSliver(label: 'Fantasy Movies', selector: (p) => p.getMoviesByGenreRandom('Fantasy'), showGenre: false, viewAll: () => _pushGenre(context, 'Fantasy')),
-              _HorizontalRowSliver(label: 'Sci-Fi Movies', selector: (p) => p.getMoviesByGenreRandom('Sci-Fi'), showGenre: false, viewAll: () => _pushGenre(context, 'Sci-Fi')),
-              _HorizontalRowSliver(label: 'Horror Movies', selector: (p) => p.getMoviesByGenreRandom('Horror'), showGenre: false, viewAll: () => _pushGenre(context, 'Horror')),
-              _HorizontalRowSliver(label: 'Adventure Movies', selector: (p) => p.getMoviesByGenreRandom('Adventure'), showGenre: false, viewAll: () => _pushGenre(context, 'Adventure')),
+              _HorizontalRowSliver(
+                  label: 'Trending Now',
+                  selector: (p) => p.trendingMovies,
+                  showGenre: true,
+                  viewAll: () => _pushAllMovies(context)),
+              _HorizontalRowSliver(
+                  label: 'Latest Releases',
+                  selector: (p) => p.latestMovies,
+                  showGenre: true,
+                  viewAll: () => _pushAllMovies(context)),
+              _HorizontalRowSliver(
+                  label: 'Drama Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Drama'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Drama')),
+              _HorizontalRowSliver(
+                  label: 'Romance Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Romance'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Romance')),
+              _HorizontalRowSliver(
+                  label: 'Action Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Action'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Action')),
+              _HorizontalRowSliver(
+                  label: 'Thriller Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Thriller'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Thriller')),
+              _HorizontalRowSliver(
+                  label: 'Comedy Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Comedy'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Comedy')),
+              _HorizontalRowSliver(
+                  label: 'Animation Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Animation'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Animation')),
+              _HorizontalRowSliver(
+                  label: 'Anime Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Anime'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Anime')),
+              _HorizontalRowSliver(
+                  label: 'Crime Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Crime'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Crime')),
+              _HorizontalRowSliver(
+                  label: 'Fantasy Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Fantasy'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Fantasy')),
+              _HorizontalRowSliver(
+                  label: 'Sci-Fi Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Sci-Fi'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Sci-Fi')),
+              _HorizontalRowSliver(
+                  label: 'Horror Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Horror'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Horror')),
+              _HorizontalRowSliver(
+                  label: 'Adventure Movies',
+                  selector: (p) => p.getMoviesByGenreRandom('Adventure'),
+                  showGenre: false,
+                  viewAll: () => _pushGenre(context, 'Adventure')),
 
               // All Movies header
               SliverToBoxAdapter(
@@ -746,37 +879,30 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
                   child: Text('All Movies',
                       style: TextStyle(
-                          fontFamily: 'DarkGrotesque', fontSize: 18,
+                          fontFamily: 'DarkGrotesque',
+                          fontSize: 18,
                           fontWeight: FontWeight.bold,
-                          color: Theme.of(context).textTheme.titleLarge?.color)),
+                          color:
+                              Theme.of(context).textTheme.titleLarge?.color)),
                 ),
               ),
 
-              // Fixed: All Movies grid - Using SliverToBoxAdapter with Selector
-              SliverToBoxAdapter(
-                child: Selector<MovieProvider, List<MovieModel>>(
-                  selector: (_, p) => p.randomAllMovies,
-                  builder: (context, movies, _) {
-                    return GridView.builder(
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
-                      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: 3,
-                        childAspectRatio: 0.65,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
-                      ),
-                      itemCount: movies.length,
-                      itemBuilder: (context, index) {
-                        return MovieCard(
-                          movie: movies[index],
-                          width: double.infinity,
-                          showGenre: true,
-                        );
-                      },
-                    );
-                  },
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 20),
+                sliver: SliverGrid.builder(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    childAspectRatio: 0.65,
+                    crossAxisSpacing: 12,
+                    mainAxisSpacing: 12,
+                  ),
+                  itemCount: context.select<MovieProvider, int>(
+                      (p) => p.randomAllMovies.length),
+                  itemBuilder: (context, index) => MovieCard(
+                    movie: context.read<MovieProvider>().randomAllMovies[index],
+                    width: double.infinity,
+                    showGenre: true,
+                  ),
                 ),
               ),
             ],
@@ -788,15 +914,22 @@ class _HomeScreenState extends State<HomeScreen> {
 
   // ── Navigation helpers ─────────────────────────────────────────────────────
   void _pushAllMovies(BuildContext context) {
-    Navigator.push(context, MaterialPageRoute(
-        builder: (_) => MovieListScreen(title: 'All Movies',
-            movies: context.read<MovieProvider>().allMovies)));
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => MovieListScreen(
+                title: 'All Movies',
+                movies: context.read<MovieProvider>().allMovies)));
   }
 
   void _pushGenre(BuildContext context, String genre) {
-    Navigator.push(context, MaterialPageRoute(
-        builder: (_) => MovieListScreen(title: '$genre Movies',
-            movies: context.read<MovieProvider>().getMoviesByGenre(genre))));
+    Navigator.push(
+        context,
+        MaterialPageRoute(
+            builder: (_) => MovieListScreen(
+                title: '$genre Movies',
+                movies:
+                    context.read<MovieProvider>().getMoviesByGenre(genre))));
   }
 
   // ── Filter bottom sheet ────────────────────────────────────────────────────
@@ -817,86 +950,141 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
           child: Column(children: [
             Container(
-              margin: const EdgeInsets.only(top: 12), width: 40, height: 4,
+              margin: const EdgeInsets.only(top: 12),
+              width: 40,
+              height: 4,
               decoration: BoxDecoration(
                   color: isDarkMode ? Colors.grey[700] : Colors.grey[400],
                   borderRadius: BorderRadius.circular(2)),
             ),
             Padding(
               padding: const EdgeInsets.all(20.0),
-              child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                Text('Filters', style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold,
-                    color: isDarkMode ? Colors.white : Colors.black)),
-                TextButton(
-                  onPressed: () { movieProvider.clearFilters(); setState(() {}); },
-                  child: Text('Clear All', style: TextStyle(
-                      color: isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary)),
-                ),
-              ]),
+              child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text('Filters',
+                        style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                            color: isDarkMode ? Colors.white : Colors.black)),
+                    TextButton(
+                      onPressed: () {
+                        movieProvider.clearFilters();
+                        setState(() {});
+                      },
+                      child: Text('Clear All',
+                          style: TextStyle(
+                              color: isDarkMode
+                                  ? AppColors.darkPrimary
+                                  : AppColors.lightPrimary)),
+                    ),
+                  ]),
             ),
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text('Genre', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600,
-                      color: isDarkMode ? Colors.white : Colors.black87)),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8, runSpacing: 8,
-                    children: movieProvider.genres.map((genre) {
-                      final isSelected = movieProvider.selectedGenre == genre;
-                      return FilterChip(
-                        label: Text(genre, style: TextStyle(
-                            color: isDarkMode ? Colors.white70 : Colors.black87)),
-                        selected: isSelected,
-                        onSelected: (selected) {
-                          movieProvider.setGenreFilter(selected ? genre : null);
-                          setState(() {});
-                        },
-                        backgroundColor: isDarkMode ? Colors.grey[800] : Colors.grey[200],
-                        selectedColor: (isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary).withValues(alpha: 0.3),
-                        checkmarkColor: isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary,
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 24),
-                  Text('Release Year', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600,
-                      color: isDarkMode ? Colors.white : Colors.black87)),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8, runSpacing: 8,
-                    children: movieProvider.years.take(15).map((year) {
-                      final isSelected = movieProvider.selectedYear == year;
-                      return FilterChip(
-                        label: Text('$year', style: TextStyle(
-                            color: isDarkMode ? Colors.white70 : Colors.black87)),
-                        selected: isSelected,
-                        onSelected: (selected) {
-                          movieProvider.setYearFilter(selected ? year : null);
-                          setState(() {});
-                        },
-                        backgroundColor: isDarkMode ? Colors.grey[800] : Colors.grey[200],
-                        selectedColor: (isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary).withValues(alpha: 0.3),
-                        checkmarkColor: isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary,
-                      );
-                    }).toList(),
-                  ),
-                  const SizedBox(height: 24),
-                ]),
+                child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Genre',
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  isDarkMode ? Colors.white : Colors.black87)),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: movieProvider.genres.map((genre) {
+                          final isSelected =
+                              movieProvider.selectedGenre == genre;
+                          return FilterChip(
+                            label: Text(genre,
+                                style: TextStyle(
+                                    color: isDarkMode
+                                        ? Colors.white70
+                                        : Colors.black87)),
+                            selected: isSelected,
+                            onSelected: (selected) {
+                              movieProvider
+                                  .setGenreFilter(selected ? genre : null);
+                              setState(() {});
+                            },
+                            backgroundColor: isDarkMode
+                                ? Colors.grey[800]
+                                : Colors.grey[200],
+                            selectedColor: (isDarkMode
+                                    ? AppColors.darkPrimary
+                                    : AppColors.lightPrimary)
+                                .withValues(alpha: 0.3),
+                            checkmarkColor: isDarkMode
+                                ? AppColors.darkPrimary
+                                : AppColors.lightPrimary,
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 24),
+                      Text('Release Year',
+                          style: TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color:
+                                  isDarkMode ? Colors.white : Colors.black87)),
+                      const SizedBox(height: 12),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: movieProvider.years.take(15).map((year) {
+                          final isSelected = movieProvider.selectedYear == year;
+                          return FilterChip(
+                            label: Text('$year',
+                                style: TextStyle(
+                                    color: isDarkMode
+                                        ? Colors.white70
+                                        : Colors.black87)),
+                            selected: isSelected,
+                            onSelected: (selected) {
+                              movieProvider
+                                  .setYearFilter(selected ? year : null);
+                              setState(() {});
+                            },
+                            backgroundColor: isDarkMode
+                                ? Colors.grey[800]
+                                : Colors.grey[200],
+                            selectedColor: (isDarkMode
+                                    ? AppColors.darkPrimary
+                                    : AppColors.lightPrimary)
+                                .withValues(alpha: 0.3),
+                            checkmarkColor: isDarkMode
+                                ? AppColors.darkPrimary
+                                : AppColors.lightPrimary,
+                          );
+                        }).toList(),
+                      ),
+                      const SizedBox(height: 24),
+                    ]),
               ),
             ),
             Padding(
               padding: const EdgeInsets.all(20.0),
               child: SizedBox(
-                width: double.infinity, height: 50,
+                width: double.infinity,
+                height: 50,
                 child: ElevatedButton(
                   onPressed: () => Navigator.pop(context),
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary,
-                    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                    backgroundColor: isDarkMode
+                        ? AppColors.darkPrimary
+                        : AppColors.lightPrimary,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12)),
                   ),
                   child: const Text('Apply Filters',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold, color: Colors.white)),
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white)),
                 ),
               ),
             ),
@@ -909,13 +1097,16 @@ class _HomeScreenState extends State<HomeScreen> {
   // ── Skeleton loader ────────────────────────────────────────────────────────
   Widget _buildSkeletonHome(bool isDarkMode, Color primaryColor) {
     final base = isDarkMode ? const Color(0xFF1E1E1E) : const Color(0xFFE8E8E8);
-    final highlight = isDarkMode ? const Color(0xFF2A2A2A) : const Color(0xFFF5F5F5);
+    final highlight =
+        isDarkMode ? const Color(0xFF2A2A2A) : const Color(0xFFF5F5F5);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 10),
-        child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-          _SkeletonBox(width: 160, height: 18, base: base, highlight: highlight),
+        child:
+            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
+          _SkeletonBox(
+              width: 160, height: 18, base: base, highlight: highlight),
           _SkeletonBox(width: 50, height: 14, base: base, highlight: highlight),
         ]),
       ),
@@ -923,30 +1114,40 @@ class _HomeScreenState extends State<HomeScreen> {
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(18),
-          child: _SkeletonBox(width: double.infinity, height: 260, base: base, highlight: highlight),
+          child: _SkeletonBox(
+              width: double.infinity,
+              height: 260,
+              base: base,
+              highlight: highlight),
         ),
       ),
       const SizedBox(height: 20),
-      ...[1, 2].map((_) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
-          child: _SkeletonBox(width: 140, height: 18, base: base, highlight: highlight),
-        ),
-        SizedBox(
-          height: 200,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            itemCount: 5,
-            separatorBuilder: (_, __) => const SizedBox(width: 12),
-            itemBuilder: (_, __) => ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: _SkeletonBox(width: 130, height: 200, base: base, highlight: highlight),
+      ...[1, 2].map((_) =>
+          Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+              child: _SkeletonBox(
+                  width: 140, height: 18, base: base, highlight: highlight),
             ),
-          ),
-        ),
-        const SizedBox(height: 16),
-      ])),
+            SizedBox(
+              height: 200,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemCount: 5,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, __) => ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: _SkeletonBox(
+                      width: 130,
+                      height: 200,
+                      base: base,
+                      highlight: highlight),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+          ])),
     ]);
   }
 }
@@ -967,9 +1168,8 @@ class _SectionSliver extends StatelessWidget {
       child: Selector<MovieProvider, List<MovieModel>>(
         selector: (_, p) => selector(p),
         shouldRebuild: (prev, next) => !identical(prev, next),
-        builder: (_, movies, __) => movies.isEmpty
-            ? const SizedBox.shrink()
-            : builder(movies),
+        builder: (_, movies, __) =>
+            movies.isEmpty ? const SizedBox.shrink() : builder(movies),
       ),
     );
   }
@@ -1022,13 +1222,20 @@ class _CategoryGridSliver extends StatelessWidget {
         if (filtered.isEmpty) {
           return SliverFillRemaining(
             child: Center(
-              child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(Icons.movie_outlined, size: 48,
-                    color: isDarkMode ? Colors.grey[600] : Colors.grey[400]),
-                const SizedBox(height: 12),
-                Text('No $category movies found',
-                    style: TextStyle(color: isDarkMode ? Colors.grey[500] : Colors.grey[600])),
-              ]),
+              child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.movie_outlined,
+                        size: 48,
+                        color:
+                            isDarkMode ? Colors.grey[600] : Colors.grey[400]),
+                    const SizedBox(height: 12),
+                    Text('No $category movies found',
+                        style: TextStyle(
+                            color: isDarkMode
+                                ? Colors.grey[500]
+                                : Colors.grey[600])),
+                  ]),
             ),
           );
         }
@@ -1043,7 +1250,8 @@ class _CategoryGridSliver extends StatelessWidget {
               mainAxisSpacing: 12,
             ),
             delegate: SliverChildBuilderDelegate(
-                  (context, index) => MovieCard(movie: filtered[index], width: double.infinity),
+              (context, index) =>
+                  MovieCard(movie: filtered[index], width: double.infinity),
               childCount: filtered.length,
               addRepaintBoundaries: true,
             ),
@@ -1083,13 +1291,17 @@ class _SkeletonBoxState extends State<_SkeletonBox>
   @override
   void initState() {
     super.initState();
-    _ctrl = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100))
+    _ctrl = AnimationController(
+        vsync: this, duration: const Duration(milliseconds: 1100))
       ..repeat(reverse: true);
     _anim = CurvedAnimation(parent: _ctrl, curve: Curves.easeInOut);
   }
 
   @override
-  void dispose() { _ctrl.dispose(); super.dispose(); }
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -1118,9 +1330,11 @@ class _HamburgerLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Container(
-    width: width, height: 2,
-    decoration: BoxDecoration(color: color, borderRadius: BorderRadius.circular(1)),
-  );
+        width: width,
+        height: 2,
+        decoration:
+            BoxDecoration(color: color, borderRadius: BorderRadius.circular(1)),
+      );
 }
 
 class _CategoryTile extends StatelessWidget {
@@ -1132,8 +1346,12 @@ class _CategoryTile extends StatelessWidget {
   final VoidCallback onTap;
 
   const _CategoryTile({
-    required this.label, required this.icon, required this.isSelected,
-    required this.primaryColor, required this.isDarkMode, required this.onTap,
+    required this.label,
+    required this.icon,
+    required this.isSelected,
+    required this.primaryColor,
+    required this.isDarkMode,
+    required this.onTap,
   });
 
   @override
@@ -1146,23 +1364,34 @@ class _CategoryTile extends StatelessWidget {
         margin: const EdgeInsets.symmetric(vertical: 3),
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
         decoration: BoxDecoration(
-          color: isSelected ? primaryColor.withValues(alpha: 0.12) : Colors.transparent,
+          color: isSelected
+              ? primaryColor.withValues(alpha: 0.12)
+              : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? primaryColor.withValues(alpha: 0.35) : Colors.transparent,
+            color: isSelected
+                ? primaryColor.withValues(alpha: 0.35)
+                : Colors.transparent,
             width: 1,
           ),
         ),
         child: Row(children: [
-          Icon(icon, size: 20,
-              color: isSelected ? primaryColor : (isDarkMode ? Colors.grey[400] : Colors.grey[600])),
+          Icon(icon,
+              size: 20,
+              color: isSelected
+                  ? primaryColor
+                  : (isDarkMode ? Colors.grey[400] : Colors.grey[600])),
           const SizedBox(width: 14),
-          Text(label, style: TextStyle(
-              fontSize: 15,
-              fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
-              color: isSelected ? primaryColor : (isDarkMode ? Colors.white : Colors.black87))),
+          Text(label,
+              style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w400,
+                  color: isSelected
+                      ? primaryColor
+                      : (isDarkMode ? Colors.white : Colors.black87))),
           const Spacer(),
-          if (isSelected) Icon(Icons.check_circle_rounded, size: 18, color: primaryColor),
+          if (isSelected)
+            Icon(Icons.check_circle_rounded, size: 18, color: primaryColor),
         ]),
       ),
     );

@@ -2,9 +2,12 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:movie_hub/core/constants/app_colors.dart';
 import 'package:youtube_player_flutter/youtube_player_flutter.dart';
 import 'package:screen_brightness/screen_brightness.dart';
 import 'package:volume_controller/volume_controller.dart';
+import 'package:movie_hub/data/services/picture_in_picture_service.dart';
+import 'package:movie_hub/data/services/app_activity_service.dart';
 
 // ─────────────────────────────────────────────────────────────────────────────
 // FullscreenVideoPlayer
@@ -18,6 +21,7 @@ class FullscreenVideoPlayer extends StatefulWidget {
   final Duration startAt;
   final bool isPlaying;
   final String movieTitle;
+  final String movieId;
 
   const FullscreenVideoPlayer({
     super.key,
@@ -25,6 +29,7 @@ class FullscreenVideoPlayer extends StatefulWidget {
     required this.startAt,
     required this.isPlaying,
     required this.movieTitle,
+    required this.movieId,
   });
 
   @override
@@ -35,6 +40,11 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
     with TickerProviderStateMixin, WidgetsBindingObserver {
   late YoutubePlayerController _controller;
   bool _playerReady = false;
+  bool _pipSupported = false;
+  bool _inPip = false;
+  bool _pipPlaying = false;
+  DateTime? _analyticsPlaybackAt;
+  bool _analyticsWatchRecorded = false;
 
   // Playback state
   bool _isPlaying = false;
@@ -83,6 +93,19 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
     _initVolume();
     _initPlayer();
     _enterFullscreenMode();
+    PictureInPictureService.active.addListener(_onPipChanged);
+    PictureInPictureService.onTogglePlayback = () {
+      _controller.value.isPlaying ? _controller.pause() : _controller.play();
+    };
+    PictureInPictureService.supported().then((supported) {
+      if (mounted) setState(() => _pipSupported = supported);
+    });
+  }
+
+  void _onPipChanged() {
+    if (!mounted) return;
+    setState(() => _inPip = PictureInPictureService.active.value);
+    if (!_inPip) _showControlsTemporarily();
   }
 
   void _initAnimations() {
@@ -148,6 +171,20 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
     if (!_controller.value.isReady) return;
 
     final isPlaying = _controller.value.isPlaying;
+    if (isPlaying) {
+      _analyticsPlaybackAt ??= DateTime.now();
+      if (!_analyticsWatchRecorded &&
+          DateTime.now().difference(_analyticsPlaybackAt!).inSeconds >= 15) {
+        _analyticsWatchRecorded = true;
+        unawaited(AppActivityService.instance.watchStarted(widget.movieId));
+      }
+    } else {
+      _analyticsPlaybackAt = null;
+    }
+    if (isPlaying != _pipPlaying) {
+      _pipPlaying = isPlaying;
+      unawaited(PictureInPictureService.setPlaying(isPlaying));
+    }
     final position = _controller.value.position;
     final duration = _controller.value.metaData.duration;
 
@@ -252,12 +289,12 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
   }
 
   void _onVerticalDragStart(DragStartDetails d) {
-    final isLeftSide = d.globalPosition.dx <
-        MediaQuery.of(context).size.width / 2;
+    final isLeftSide =
+        d.globalPosition.dx < MediaQuery.of(context).size.width / 2;
     _activeDrag = isLeftSide ? _DragType.brightness : _DragType.volume;
     _dragStartY = d.globalPosition.dy;
     _dragStartValue =
-    _activeDrag == _DragType.brightness ? _brightness : _volume;
+        _activeDrag == _DragType.brightness ? _brightness : _volume;
     setState(() {
       _showBrightnessSlider = _activeDrag == _DragType.brightness;
       _showVolumeSlider = _activeDrag == _DragType.volume;
@@ -297,15 +334,16 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
     _showControlsTemporarily();
   }
 
-  void _enterFullscreenMode() {
-    SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-    SystemChrome.setPreferredOrientations([
+  void _enterFullscreenMode() async {
+    await SystemChrome.setPreferredOrientations([
       DeviceOrientation.landscapeLeft,
       DeviceOrientation.landscapeRight,
     ]);
+    if (mounted) await PictureInPictureService.setFullscreen(true);
   }
 
   void _exitFullscreenMode() {
+    unawaited(PictureInPictureService.setFullscreen(false));
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     SystemChrome.setPreferredOrientations([
       DeviceOrientation.portraitUp,
@@ -325,11 +363,14 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused) _controller.pause();
+    if (state == AppLifecycleState.paused && !_inPip) _controller.pause();
   }
 
   @override
   void dispose() {
+    PictureInPictureService.active.removeListener(_onPipChanged);
+    PictureInPictureService.onTogglePlayback = null;
+    unawaited(PictureInPictureService.setPlaying(false));
     _cancelHideControls();
     _skipAnimController.dispose();
     _controlsFadeController.dispose();
@@ -350,6 +391,11 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.of(context).size;
+    final isDarkMode = Theme.of(context).brightness == Brightness.dark;
+    final progressColor =
+        isDarkMode ? AppColors.darkPrimary : AppColors.lightPrimary;
+    final progressHandleColor =
+        isDarkMode ? AppColors.darkSecondary : AppColors.lightSecondary;
     final totalSecs = _duration.inSeconds.toDouble();
     final currentSecs = _position.inSeconds.toDouble().clamp(0.0, totalSecs);
 
@@ -360,393 +406,442 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
       },
       child: Scaffold(
         backgroundColor: Colors.black,
-        body: GestureDetector(
-          onTap: _onTapScreen,
-          onDoubleTapDown: (d) {
-            final isRight = d.localPosition.dx > size.width / 2;
-            isRight ? _skipForward() : _skipBackward();
-          },
-          onDoubleTap: () {},
-          onVerticalDragStart: _onVerticalDragStart,
-          onVerticalDragUpdate: _onVerticalDragUpdate,
-          onVerticalDragEnd: _onVerticalDragEnd,
-          behavior: HitTestBehavior.opaque,
-          child: Stack(
-            children: [
-              // YouTube Player
-              Positioned.fill(
-                child: _fitMode == _FitMode.fill
-                    ? SizedBox.expand(
-                  child: FittedBox(
-                    fit: BoxFit.cover,
-                    child: SizedBox(
-                      width: size.width,
-                      height: size.width * 9 / 16,
-                      child: YoutubePlayer(
-                        controller: _controller,
-                        showVideoProgressIndicator: false,
-                        progressColors: const ProgressBarColors(
-                          playedColor: Colors.redAccent,
-                          handleColor: Colors.white,
-                        ),
-                        bottomActions: const [],
-                      ),
-                    ),
-                  ),
-                )
-                    : Center(
-                  child: AspectRatio(
-                    aspectRatio: 16 / 9,
-                    child: YoutubePlayer(
-                      controller: _controller,
-                      showVideoProgressIndicator: false,
-                      bottomActions: const [],
-                    ),
-                  ),
-                ),
-              ),
-
-              // Loading indicator
-              if (!_playerReady)
-                const Center(
-                  child: CircularProgressIndicator(color: Colors.white),
-                ),
-
-              // Skip overlay
-              if (_showSkipOverlay)
-                IgnorePointer(
-                  child: AnimatedBuilder(
-                    animation: _skipFadeAnim,
-                    builder: (_, child) =>
-                        Opacity(opacity: _skipFadeAnim.value, child: child),
-                    child: Center(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 28, vertical: 14),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.65),
-                          borderRadius: BorderRadius.circular(40),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              _skipText.startsWith('+')
-                                  ? Icons.fast_forward_rounded
-                                  : Icons.fast_rewind_rounded,
-                              color: Colors.white,
-                              size: 28,
+        body: AnnotatedRegion<SystemUiOverlayStyle>(
+          value: const SystemUiOverlayStyle(
+            statusBarIconBrightness: Brightness.light,
+            systemNavigationBarIconBrightness: Brightness.light,
+          ),
+          child: GestureDetector(
+            onTap: _onTapScreen,
+            onDoubleTapDown: (d) {
+              final isRight = d.localPosition.dx > size.width / 2;
+              isRight ? _skipForward() : _skipBackward();
+            },
+            onDoubleTap: () {},
+            onVerticalDragStart: _onVerticalDragStart,
+            onVerticalDragUpdate: _onVerticalDragUpdate,
+            onVerticalDragEnd: _onVerticalDragEnd,
+            behavior: HitTestBehavior.opaque,
+            child: Stack(
+              children: [
+                // YouTube Player
+                Positioned.fill(
+                  child: _fitMode == _FitMode.fill
+                      ? SizedBox.expand(
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            child: SizedBox(
+                              width: size.width,
+                              height: size.width * 9 / 16,
+                              child: YoutubePlayer(
+                                controller: _controller,
+                                showVideoProgressIndicator: false,
+                                progressColors: ProgressBarColors(
+                                  playedColor: progressColor,
+                                  handleColor: progressHandleColor,
+                                  bufferedColor: const Color(0xFF81C784),
+                                ),
+                                bottomActions: const [],
+                              ),
                             ),
-                            const SizedBox(width: 8),
-                            Text(
-                              _skipText,
-                              style: const TextStyle(
+                          ),
+                        )
+                      : Center(
+                          child: AspectRatio(
+                            aspectRatio: 16 / 9,
+                            child: YoutubePlayer(
+                              controller: _controller,
+                              showVideoProgressIndicator: false,
+                              progressColors: ProgressBarColors(
+                                playedColor: progressColor,
+                                handleColor: progressHandleColor,
+                                bufferedColor: const Color(0xFF81C784),
+                              ),
+                              bottomActions: const [],
+                            ),
+                          ),
+                        ),
+                ),
+
+                // Loading indicator
+                if (!_playerReady)
+                  const Center(
+                    child: CircularProgressIndicator(color: Colors.white),
+                  ),
+
+                // Skip overlay
+                if (_showSkipOverlay && !_inPip)
+                  IgnorePointer(
+                    child: AnimatedBuilder(
+                      animation: _skipFadeAnim,
+                      builder: (_, child) =>
+                          Opacity(opacity: _skipFadeAnim.value, child: child),
+                      child: Center(
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 28, vertical: 14),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withOpacity(0.65),
+                            borderRadius: BorderRadius.circular(40),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                _skipText.startsWith('+')
+                                    ? Icons.fast_forward_rounded
+                                    : Icons.fast_rewind_rounded,
                                 color: Colors.white,
-                                fontSize: 22,
-                                fontWeight: FontWeight.bold,
+                                size: 28,
                               ),
-                            ),
-                          ],
+                              const SizedBox(width: 8),
+                              Text(
+                                _skipText,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 22,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
 
-              // Brightness slider
-              if (_showBrightnessSlider)
-                Positioned(
-                  left: 16,
-                  top: 0,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    child: Center(
-                      child: _VerticalSlider(
-                        value: _brightness,
-                        icon: _brightness > 0.5
-                            ? Icons.brightness_high
-                            : Icons.brightness_low,
-                        color: Colors.yellow.shade300,
-                        label: '${(_brightness * 100).toInt()}%',
+                // Brightness slider
+                if (_showBrightnessSlider && !_inPip)
+                  Positioned(
+                    left: 16,
+                    top: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: _VerticalSlider(
+                          value: _brightness,
+                          icon: _brightness > 0.5
+                              ? Icons.brightness_high
+                              : Icons.brightness_low,
+                          color: Colors.yellow.shade300,
+                          label: '${(_brightness * 100).toInt()}%',
+                        ),
                       ),
                     ),
                   ),
-                ),
 
-              // Volume slider
-              if (_showVolumeSlider)
-                Positioned(
-                  right: 16,
-                  top: 0,
-                  bottom: 0,
-                  child: IgnorePointer(
-                    child: Center(
-                      child: _VerticalSlider(
-                        value: _volume,
-                        icon: _volume == 0
-                            ? Icons.volume_off
-                            : _volume < 0.5
-                            ? Icons.volume_down
-                            : Icons.volume_up,
-                        color: Colors.lightBlueAccent,
-                        label: '${(_volume * 100).toInt()}%',
+                // Volume slider
+                if (_showVolumeSlider && !_inPip)
+                  Positioned(
+                    right: 16,
+                    top: 0,
+                    bottom: 0,
+                    child: IgnorePointer(
+                      child: Center(
+                        child: _VerticalSlider(
+                          value: _volume,
+                          icon: _volume == 0
+                              ? Icons.volume_off
+                              : _volume < 0.5
+                                  ? Icons.volume_down
+                                  : Icons.volume_up,
+                          color: Colors.lightBlueAccent,
+                          label: '${(_volume * 100).toInt()}%',
+                        ),
                       ),
                     ),
                   ),
-                ),
 
-              // Controls overlay
-              FadeTransition(
-                opacity: _controlsFadeAnim,
-                child: IgnorePointer(
-                  ignoring: !_showControls,
-                  child: Stack(
-                    children: [
-                      // Top bar
-                      Positioned(
-                        top: 0,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Color(0xCC000000),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                          child: SafeArea(
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 4, vertical: 4),
-                              child: Row(
-                                children: [
-                                  IconButton(
-                                    onPressed: _handleBack,
-                                    icon: const Icon(
-                                        Icons.arrow_back_ios_new_rounded,
-                                        color: Colors.white,
-                                        size: 22),
-                                  ),
-                                  Expanded(
-                                    child: Text(
-                                      widget.movieTitle,
-                                      style: const TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w600,
-                                        shadows: [
-                                          Shadow(
-                                              color: Colors.black54,
-                                              blurRadius: 6),
-                                        ],
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  GestureDetector(
-                                    onTap: _cycleFitMode,
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                          horizontal: 10, vertical: 5),
-                                      margin: const EdgeInsets.only(right: 8),
-                                      decoration: BoxDecoration(
-                                        color: Colors.white.withOpacity(0.18),
-                                        borderRadius:
-                                        BorderRadius.circular(20),
-                                        border: Border.all(
-                                            color: Colors.white30, width: 1),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(
-                                            _fitMode == _FitMode.fit
-                                                ? Icons.fit_screen_rounded
-                                                : Icons.fullscreen_rounded,
+                // Controls overlay
+                if (!_inPip)
+                  FadeTransition(
+                    opacity: _controlsFadeAnim,
+                    child: IgnorePointer(
+                      ignoring: !_showControls,
+                      child: Stack(
+                        children: [
+                          // Top bar
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            child: Container(
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Color(0xCC000000),
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
+                              child: SafeArea(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 4, vertical: 4),
+                                  child: Row(
+                                    children: [
+                                      IconButton(
+                                        onPressed: _handleBack,
+                                        icon: const Icon(
+                                            Icons.arrow_back_ios_new_rounded,
                                             color: Colors.white,
-                                            size: 16,
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            _fitMode == _FitMode.fit
-                                                ? 'Fit'
-                                                : 'Fill',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 12,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ],
+                                            size: 22),
                                       ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-
-                      // Center controls
-                      Center(
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            _ControlButton(
-                              onTap: _skipBackward,
-                              icon: Icons.replay_10_rounded,
-                              size: 38,
-                            ),
-                            const SizedBox(width: 36),
-                            _ControlButton(
-                              onTap: _togglePlay,
-                              icon: _isPlaying
-                                  ? Icons.pause_circle_filled_rounded
-                                  : Icons.play_circle_filled_rounded,
-                              size: 64,
-                            ),
-                            const SizedBox(width: 36),
-                            _ControlButton(
-                              onTap: _skipForward,
-                              icon: Icons.forward_10_rounded,
-                              size: 38,
-                            ),
-                          ],
-                        ),
-                      ),
-
-                      // Bottom bar
-                      Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          decoration: const BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.bottomCenter,
-                              end: Alignment.topCenter,
-                              colors: [
-                                Color(0xCC000000),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                          child: SafeArea(
-                            top: false,
-                            child: Padding(
-                              padding: const EdgeInsets.fromLTRB(12, 0, 12, 4),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  // Timeline
-                                  SliderTheme(
-                                    data: SliderTheme.of(context).copyWith(
-                                      trackHeight: 3,
-                                      thumbShape: const RoundSliderThumbShape(
-                                          enabledThumbRadius: 7),
-                                      overlayShape: const RoundSliderOverlayShape(
-                                          overlayRadius: 14),
-                                      activeTrackColor: Colors.redAccent,
-                                      inactiveTrackColor:
-                                      Colors.white.withOpacity(0.3),
-                                      thumbColor: Colors.white,
-                                      overlayColor:
-                                      Colors.white.withOpacity(0.2),
-                                    ),
-                                    child: Slider(
-                                      value: totalSecs > 0 ? currentSecs : 0.0,
-                                      min: 0,
-                                      max: totalSecs > 0 ? totalSecs : 1,
-                                      onChanged: (value) {
-                                        // Required onChanged callback for slider
-                                        // This handles real-time dragging
-                                        _controller.pause();
-                                        _controller.seekTo(Duration(seconds: value.toInt()));
-                                      },
-                                      onChangeStart: (_) => _controller.pause(),
-                                      onChangeEnd: (value) {
-                                        _controller.seekTo(Duration(seconds: value.toInt()));
-                                        if (_isPlaying) {
-                                          Future.delayed(
-                                              const Duration(milliseconds: 300),
-                                              _controller.play);
-                                        }
-                                      },
-                                    ),
-                                  ),
-                                  // Time row
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                        horizontal: 4),
-                                    child: Row(
-                                      children: [
-                                        Text(
-                                          _formatDuration(_position),
+                                      Expanded(
+                                        child: Text(
+                                          widget.movieTitle,
                                           style: const TextStyle(
                                             color: Colors.white,
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w500,
+                                            fontSize: 15,
+                                            fontWeight: FontWeight.w600,
+                                            shadows: [
+                                              Shadow(
+                                                  color: Colors.black54,
+                                                  blurRadius: 6),
+                                            ],
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                      if (_pipSupported)
+                                        IconButton(
+                                          tooltip: 'Picture-in-picture',
+                                          onPressed: _playerReady
+                                              ? () async {
+                                                  final entered =
+                                                      await PictureInPictureService
+                                                          .enter();
+                                                  if (!entered &&
+                                                      context.mounted) {
+                                                    ScaffoldMessenger.of(
+                                                            context)
+                                                        .showSnackBar(
+                                                            const SnackBar(
+                                                      content: Text(
+                                                          'Enable picture-in-picture for Movie Hub in Android settings.'),
+                                                    ));
+                                                  }
+                                                }
+                                              : null,
+                                          icon: const Icon(
+                                              Icons
+                                                  .picture_in_picture_alt_rounded,
+                                              color: Colors.white),
+                                        ),
+                                      GestureDetector(
+                                        onTap: _cycleFitMode,
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 10, vertical: 5),
+                                          margin:
+                                              const EdgeInsets.only(right: 8),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                Colors.white.withOpacity(0.18),
+                                            borderRadius:
+                                                BorderRadius.circular(20),
+                                            border: Border.all(
+                                                color: Colors.white30,
+                                                width: 1),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                _fitMode == _FitMode.fit
+                                                    ? Icons.fit_screen_rounded
+                                                    : Icons.fullscreen_rounded,
+                                                color: Colors.white,
+                                                size: 16,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                _fitMode == _FitMode.fit
+                                                    ? 'Fit'
+                                                    : 'Fill',
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          '/ ${_formatDuration(_duration)}',
-                                          style: TextStyle(
-                                            color: Colors.white
-                                                .withOpacity(0.6),
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                        const Spacer(),
-                                        _IconToggleButton(
-                                          icon: Icons.brightness_6_rounded,
-                                          label: 'Brightness',
-                                          active: _showBrightnessSlider,
-                                          onTap: () {
-                                            setState(() {
-                                              _showBrightnessSlider =
-                                              !_showBrightnessSlider;
-                                              _showVolumeSlider = false;
-                                            });
-                                            _showControlsTemporarily();
-                                          },
-                                        ),
-                                        const SizedBox(width: 4),
-                                        _IconToggleButton(
-                                          icon: _volume == 0
-                                              ? Icons.volume_off_rounded
-                                              : Icons.volume_up_rounded,
-                                          label: 'Volume',
-                                          active: _showVolumeSlider,
-                                          onTap: () {
-                                            setState(() {
-                                              _showVolumeSlider =
-                                              !_showVolumeSlider;
-                                              _showBrightnessSlider = false;
-                                            });
-                                            _showControlsTemporarily();
-                                          },
-                                        ),
-                                      ],
-                                    ),
+                                      ),
+                                    ],
                                   ),
-                                  const SizedBox(height: 6),
-                                ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
+
+                          // Center controls
+                          Center(
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _ControlButton(
+                                  onTap: _skipBackward,
+                                  icon: Icons.replay_10_rounded,
+                                  size: 38,
+                                ),
+                                const SizedBox(width: 36),
+                                _ControlButton(
+                                  onTap: _togglePlay,
+                                  icon: _isPlaying
+                                      ? Icons.pause_circle_filled_rounded
+                                      : Icons.play_circle_filled_rounded,
+                                  size: 64,
+                                ),
+                                const SizedBox(width: 36),
+                                _ControlButton(
+                                  onTap: _skipForward,
+                                  icon: Icons.forward_10_rounded,
+                                  size: 38,
+                                ),
+                              ],
+                            ),
+                          ),
+
+                          // Bottom bar
+                          Positioned(
+                            bottom: 0,
+                            left: 0,
+                            right: 0,
+                            child: Container(
+                              decoration: const BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.bottomCenter,
+                                  end: Alignment.topCenter,
+                                  colors: [
+                                    Color(0xCC000000),
+                                    Colors.transparent,
+                                  ],
+                                ),
+                              ),
+                              child: SafeArea(
+                                top: false,
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.fromLTRB(12, 0, 12, 4),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      // Timeline
+                                      SliderTheme(
+                                        data: SliderTheme.of(context).copyWith(
+                                          trackHeight: 3,
+                                          thumbShape:
+                                              const RoundSliderThumbShape(
+                                                  enabledThumbRadius: 7),
+                                          overlayShape:
+                                              const RoundSliderOverlayShape(
+                                                  overlayRadius: 14),
+                                          activeTrackColor: progressColor,
+                                          inactiveTrackColor:
+                                              Colors.white.withOpacity(0.3),
+                                          thumbColor: progressHandleColor,
+                                          overlayColor: progressHandleColor
+                                              .withOpacity(0.2),
+                                        ),
+                                        child: Slider(
+                                          value:
+                                              totalSecs > 0 ? currentSecs : 0.0,
+                                          min: 0,
+                                          max: totalSecs > 0 ? totalSecs : 1,
+                                          onChanged: (value) {
+                                            // Required onChanged callback for slider
+                                            // This handles real-time dragging
+                                            _controller.pause();
+                                            _controller.seekTo(Duration(
+                                                seconds: value.toInt()));
+                                          },
+                                          onChangeStart: (_) =>
+                                              _controller.pause(),
+                                          onChangeEnd: (value) {
+                                            _controller.seekTo(Duration(
+                                                seconds: value.toInt()));
+                                            if (_isPlaying) {
+                                              Future.delayed(
+                                                  const Duration(
+                                                      milliseconds: 300),
+                                                  _controller.play);
+                                            }
+                                          },
+                                        ),
+                                      ),
+                                      // Time row
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                            horizontal: 4),
+                                        child: Row(
+                                          children: [
+                                            Text(
+                                              _formatDuration(_position),
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              '/ ${_formatDuration(_duration)}',
+                                              style: TextStyle(
+                                                color: Colors.white
+                                                    .withOpacity(0.6),
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                            const Spacer(),
+                                            _IconToggleButton(
+                                              icon: Icons.brightness_6_rounded,
+                                              label: 'Brightness',
+                                              active: _showBrightnessSlider,
+                                              onTap: () {
+                                                setState(() {
+                                                  _showBrightnessSlider =
+                                                      !_showBrightnessSlider;
+                                                  _showVolumeSlider = false;
+                                                });
+                                                _showControlsTemporarily();
+                                              },
+                                            ),
+                                            const SizedBox(width: 4),
+                                            _IconToggleButton(
+                                              icon: _volume == 0
+                                                  ? Icons.volume_off_rounded
+                                                  : Icons.volume_up_rounded,
+                                              label: 'Volume',
+                                              active: _showVolumeSlider,
+                                              onTap: () {
+                                                setState(() {
+                                                  _showVolumeSlider =
+                                                      !_showVolumeSlider;
+                                                  _showBrightnessSlider = false;
+                                                });
+                                                _showControlsTemporarily();
+                                              },
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 6),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -755,6 +850,7 @@ class _FullscreenVideoPlayerState extends State<FullscreenVideoPlayer>
 }
 
 enum _FitMode { fit, fill }
+
 enum _DragType { none, brightness, volume }
 
 class _ControlButton extends StatelessWidget {
@@ -848,9 +944,9 @@ class _VerticalSlider extends StatelessWidget {
                 data: SliderTheme.of(context).copyWith(
                   trackHeight: 3,
                   thumbShape:
-                  const RoundSliderThumbShape(enabledThumbRadius: 6),
+                      const RoundSliderThumbShape(enabledThumbRadius: 6),
                   overlayShape:
-                  const RoundSliderOverlayShape(overlayRadius: 12),
+                      const RoundSliderOverlayShape(overlayRadius: 12),
                   activeTrackColor: color,
                   inactiveTrackColor: Colors.white24,
                   thumbColor: Colors.white,
