@@ -8,7 +8,6 @@ import 'package:movie_hub/presentation/providers/theme_provider.dart';
 import 'package:movie_hub/presentation/providers/favorite_provider.dart';
 import 'package:movie_hub/data/services/local_storage_service.dart';
 import 'package:movie_hub/data/services/movie_reminder_service.dart';
-import 'package:movie_hub/data/services/device_inbox_service.dart';
 import 'package:movie_hub/presentation/providers/movie_provider.dart';
 import 'package:movie_hub/core/constants/app_colors.dart';
 import 'package:movie_hub/presentation/screens/onboarding_screen.dart';
@@ -103,30 +102,6 @@ class SettingsScreen extends StatelessWidget {
                             context.read<MovieProvider>().allMovies,
                           ));
                         },
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 24),
-
-                _SectionLabel(
-                  label: 'YOUR DEVICE',
-                  isDarkMode: isDarkMode,
-                  alignLeft: true,
-                ),
-                _SettingsGroup(
-                  isDarkMode: isDarkMode,
-                  children: [
-                    ValueListenableBuilder<String?>(
-                      valueListenable: DeviceInboxService.instance.username,
-                      builder: (context, name, _) => _ActionTile(
-                        icon: Icons.person_outline_rounded,
-                        iconColor: primaryColor,
-                        title: 'Your Movie Hub ID',
-                        subtitle: name ?? 'Connecting to Movie Hub',
-                        isDarkMode: isDarkMode,
-                        onTap: null,
                       ),
                     ),
                   ],
@@ -589,7 +564,7 @@ class SettingsScreen extends StatelessWidget {
           _PrivacySection(
             title: 'Data We Store',
             body:
-                'Movie Hub stores your genre preferences, watchlist, and watch history on your device. We assign a random Movie Hub username to this installation and send its app version, anonymous installation ID, activity duration, movie playback starts, and current favorites to our server. Movie issue reports and any details you type are also sent to our server. A private device token lets us deliver admin messages to your installation, and a private report receipt lets us notify only you when your report is resolved. We do not ask for your name, email, or phone number for analytics.',
+                'Movie Hub stores your genre preferences, watchlist, and watch history on your device. We silently assign a random username to this installation and send its app version, anonymous installation ID, activity duration, movie playback starts, and current favorites to our server. Installation age and app activity can determine which featured movie slideshow you see. Movie issue reports and any details you type are also sent to our server. A private device token lets us deliver admin messages to your installation, and a private report receipt lets us notify only you when your report is resolved. We do not ask for your name, email, or phone number for analytics.',
             isDarkMode: isDarkMode,
             primaryColor: primaryColor,
           ),

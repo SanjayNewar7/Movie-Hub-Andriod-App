@@ -12,6 +12,7 @@ import 'package:movie_hub/presentation/screens/movie_list_screen.dart';
 import 'package:movie_hub/presentation/widgets/movie_card.dart';
 import 'package:movie_hub/core/constants/app_colors.dart';
 import 'package:movie_hub/core/utils/debouncer.dart';
+import 'package:movie_hub/data/services/slideshow_service.dart';
 
 import '../../data/models/movie_model.dart';
 
@@ -455,6 +456,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+    unawaited(SlideshowService.instance.refresh());
     // Schedule preload ONCE — not inside the builder where it fires every frame.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _startInternetMonitoring();
@@ -794,12 +796,30 @@ class _HomeScreenState extends State<HomeScreen> {
 
             // Normal home sections
             if (_selectedCategory == null) ...[
-              _SectionSliver(
-                selector: (p) => p.recommendedMovies,
-                builder: (movies) => HeroSlideshow(
-                  title: 'Recommended for You',
-                  movies: movies,
-                  onViewAll: () => _pushAllMovies(context),
+              SliverToBoxAdapter(
+                child: ValueListenableBuilder<SlideSelection?>(
+                  valueListenable: SlideshowService.instance.current,
+                  builder: (context, selection, _) => Selector<MovieProvider, List<MovieModel>>(
+                    selector: (_, provider) => provider.recommendedMovies,
+                    shouldRebuild: (before, after) => !identical(before, after),
+                    builder: (context, recommended, _) {
+                      final movies = selection?.movies ?? recommended;
+                      if (movies.isEmpty) return const SizedBox.shrink();
+                      return HeroSlideshow(
+                        key: ValueKey(selection == null
+                            ? 'default'
+                            : selection.movies.map((movie) => movie.id).join('|')),
+                        title: selection?.title ?? 'Recommended for You',
+                        movies: movies,
+                        onViewAll: () {
+                          if (selection == null) return _pushAllMovies(context);
+                          Navigator.push(context, MaterialPageRoute(
+                            builder: (_) => MovieListScreen(title: selection.title, movies: movies),
+                          ));
+                        },
+                      );
+                    },
+                  ),
                 ),
               ),
               _HorizontalRowSliver(
@@ -1155,25 +1175,6 @@ class _HomeScreenState extends State<HomeScreen> {
 // ─────────────────────────────────────────────────────────────────────────────
 // PRIVATE SLIVER WIDGETS
 // ─────────────────────────────────────────────────────────────────────────────
-
-class _SectionSliver extends StatelessWidget {
-  final List<MovieModel> Function(MovieProvider) selector;
-  final Widget Function(List<MovieModel>) builder;
-
-  const _SectionSliver({required this.selector, required this.builder});
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverToBoxAdapter(
-      child: Selector<MovieProvider, List<MovieModel>>(
-        selector: (_, p) => selector(p),
-        shouldRebuild: (prev, next) => !identical(prev, next),
-        builder: (_, movies, __) =>
-            movies.isEmpty ? const SizedBox.shrink() : builder(movies),
-      ),
-    );
-  }
-}
 
 class _HorizontalRowSliver extends StatelessWidget {
   final String label;
