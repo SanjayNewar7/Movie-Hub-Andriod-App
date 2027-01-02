@@ -1,5 +1,12 @@
+import 'package:flutter/foundation.dart';
+
 class ApiEndpoints {
-  static const String baseUrl = 'https://moviehub2026.netlify.app/api';
+  static const String baseUrl = String.fromEnvironment(
+    'MOVIEHUB_API_BASE_URL',
+    defaultValue: kReleaseMode
+        ? 'https://moviehub2026.netlify.app/api'
+        : 'https://deploy-preview-1--moviehub2026.netlify.app/api',
+  );
   static const String movies = '/movies';
   static const String ratings = '/ratings';
 

@@ -6,6 +6,7 @@ import io.flutter.plugin.common.MethodChannel
 import android.app.PictureInPictureParams
 import android.content.res.Configuration
 import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import android.util.Rational
 import android.graphics.Rect
@@ -107,16 +108,20 @@ class MainActivity : FlutterActivity() {
                         @Suppress("DEPRECATION")
                         info.versionCode.toLong()
                     }
-                    result.success(mapOf("versionName" to (info.versionName ?: "1.0"), "buildNumber" to build.toInt()))
+                    result.success(mapOf("versionName" to (info.versionName ?: "1.0"), "buildNumber" to build.toInt(),
+                        "distribution" to if (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) "debug" else "release"))
                 }
                 "configure" -> {
                     val args = call.arguments as? Map<*, *>
                     val id = args?.get("installationId") as? String
                     val token = args?.get("token") as? String
+                    val apiBaseUrl = args?.get("apiBaseUrl") as? String
                     if (id?.matches(Regex("[A-Za-z0-9_-]{16,80}")) == true &&
-                        token?.matches(Regex("[a-f0-9]{64}")) == true) {
+                        token?.matches(Regex("[a-f0-9]{64}")) == true &&
+                        apiBaseUrl in listOf("https://moviehub2026.netlify.app/api", "https://deploy-preview-1--moviehub2026.netlify.app/api")) {
                         getSharedPreferences("moviehub_inbox", MODE_PRIVATE).edit()
-                            .putString("installationId", id).putString("token", token).apply()
+                            .putString("installationId", id).putString("token", token)
+                            .putString("apiBaseUrl", apiBaseUrl).apply()
                         scheduleBackgroundChecks()
                         result.success(null)
                     } else result.error("INVALID_INBOX", "Invalid device registration", null)

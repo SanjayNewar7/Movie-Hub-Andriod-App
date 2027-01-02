@@ -7,6 +7,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ApplicationInfo
 import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
@@ -19,6 +20,13 @@ import java.net.URL
 
 /** Periodically checks only receipts created on this installation. Delivery is inexact. */
 class ResolutionWorker(context: Context, parameters: WorkerParameters) : Worker(context, parameters) {
+    private fun apiBaseUrl(): String {
+        val configured = applicationContext.getSharedPreferences("moviehub_inbox", Context.MODE_PRIVATE)
+            .getString("apiBaseUrl", null)
+        return if (configured in listOf("https://moviehub2026.netlify.app/api", "https://deploy-preview-1--moviehub2026.netlify.app/api")) configured!!
+            else if (applicationContext.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) "https://deploy-preview-1--moviehub2026.netlify.app/api"
+            else "https://moviehub2026.netlify.app/api"
+    }
     override fun doWork(): Result {
         val prefs = applicationContext.getSharedPreferences("moviehub_report_receipts", Context.MODE_PRIVATE)
         val receipts = prefs.all.mapNotNull { (id, value) ->
@@ -32,7 +40,7 @@ class ResolutionWorker(context: Context, parameters: WorkerParameters) : Worker(
             // Batch requests; the reports API limits each request to 50 receipts.
             for (batch in receipts.chunked(50)) {
                 val request = JSONObject().put("receipts", JSONArray(batch))
-                val connection = URL("https://moviehub2026.netlify.app/api/reports/updates")
+                val connection = URL("${apiBaseUrl()}/reports/updates")
                     .openConnection() as HttpURLConnection
                 try {
                     connection.requestMethod = "POST"
@@ -75,7 +83,7 @@ class ResolutionWorker(context: Context, parameters: WorkerParameters) : Worker(
         val prefs = applicationContext.getSharedPreferences("moviehub_inbox", Context.MODE_PRIVATE)
         val installationId = prefs.getString("installationId", null) ?: return
         val token = prefs.getString("token", null) ?: return
-        val endpoint = "https://moviehub2026.netlify.app/api/inbox/"
+        val endpoint = "${apiBaseUrl()}/inbox/"
         val credentials = JSONObject().put("installationId", installationId).put("token", token)
         val response = postJson(endpoint + "poll", credentials)
         val messages = response.getJSONArray("messages")

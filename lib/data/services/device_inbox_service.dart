@@ -12,7 +12,8 @@ class DeviceInboxService {
   DeviceInboxService._();
   static final instance = DeviceInboxService._();
   static const _channel = MethodChannel('moviehub/inbox');
-  static const _tokenKey = 'moviehub_inbox_token';
+  static const _tokenKey =
+      kReleaseMode ? 'moviehub_inbox_token' : 'moviehub_inbox_token_preview';
   final Dio _dio = Dio(BaseOptions(
     baseUrl: ApiEndpoints.baseUrl,
     connectTimeout: const Duration(seconds: 8),
@@ -36,8 +37,11 @@ class DeviceInboxService {
     final previousToken = prefs.getString(_tokenKey);
     try {
       if (previousToken != null) {
-        await _channel.invokeMethod<void>(
-            'configure', {'installationId': id, 'token': previousToken});
+        await _channel.invokeMethod<void>('configure', {
+          'installationId': id,
+          'token': previousToken,
+          'apiBaseUrl': ApiEndpoints.baseUrl
+        });
       }
       final version =
           await _channel.invokeMapMethod<String, dynamic>('version');
@@ -46,13 +50,17 @@ class DeviceInboxService {
         'token': previousToken,
         'versionName': version?['versionName'],
         'buildNumber': version?['buildNumber'],
+        'distribution': version?['distribution'],
       });
       final result = Map<String, dynamic>.from(response.data as Map);
       final token = result['token'] as String? ?? previousToken;
       if (token == null) return;
       await prefs.setString(_tokenKey, token);
-      await _channel.invokeMethod<void>(
-          'configure', {'installationId': id, 'token': token});
+      await _channel.invokeMethod<void>('configure', {
+        'installationId': id,
+        'token': token,
+        'apiBaseUrl': ApiEndpoints.baseUrl
+      });
       _lastSync = DateTime.now();
     } catch (error) {
       debugPrint('Device inbox registration will retry later: $error');

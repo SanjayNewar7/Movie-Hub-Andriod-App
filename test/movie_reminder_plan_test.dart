@@ -15,8 +15,8 @@ MovieModel movie(String id, String title, String genre, int year,
     youtubeLink: '',
     thumbnail: '',
     description: '',
-    createdAt: DateTime(2026),
-    updatedAt: DateTime(2026),
+    createdAt: DateTime(2027),
+    updatedAt: DateTime(2027),
     rating: RatingModel(
       movieId: id,
       averageRating: rating,
@@ -31,13 +31,13 @@ void main() {
     movie('action-one', 'Action One', 'Action', 2023),
     movie('action-two', 'Action Two', 'Action', 2024),
     movie('drama', 'Drama Pick', 'Drama', 2025, rating: 4.8),
-    movie('comedy', 'Comedy Pick', 'Comedy', 2026),
+    movie('comedy', 'Comedy Pick', 'Comedy', 2027),
   ];
 
   test('reminders keep a 3 to 4 day cadence at 7 PM', () {
     final plans = buildMovieReminderPlan(
-      now: DateTime(2026, 9, 25, 10),
-      anchor: DateTime(2026, 9, 28, 19),
+      now: DateTime(2027, 9, 25, 10),
+      anchor: DateTime(2027, 9, 28, 19),
       movies: movies,
       selectedGenres: const ['Action'],
       watchedIds: const [],
@@ -45,7 +45,7 @@ void main() {
       count: 20,
     );
     expect(plans.length, 20);
-    expect(plans.first.scheduledAt, DateTime(2026, 9, 28, 19));
+    expect(plans.first.scheduledAt, DateTime(2027, 9, 28, 19));
     for (var i = 0; i < plans.length; i++) {
       expect(plans[i].scheduledAt.hour, 19);
       expect(plans[i].title, isNotEmpty);
@@ -63,8 +63,8 @@ void main() {
 
   test('reopening the app does not reset the next reminder', () {
     final original = buildMovieReminderPlan(
-      now: DateTime(2026, 9, 25),
-      anchor: DateTime(2026, 9, 28, 19),
+      now: DateTime(2027, 9, 25),
+      anchor: DateTime(2027, 9, 28, 19),
       movies: movies,
       selectedGenres: const ['Action'],
       watchedIds: const [],
@@ -72,8 +72,8 @@ void main() {
       count: 3,
     );
     final reopened = buildMovieReminderPlan(
-      now: DateTime(2026, 9, 27),
-      anchor: DateTime(2026, 9, 28, 19),
+      now: DateTime(2027, 9, 27),
+      anchor: DateTime(2027, 9, 28, 19),
       movies: movies,
       selectedGenres: const ['Action'],
       watchedIds: const [],

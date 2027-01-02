@@ -539,7 +539,7 @@ class SettingsScreen extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Last updated: April 23, 2026',
+            'Last updated: January 2, 2027',
             style: TextStyle(
               fontSize: 12,
               fontStyle: FontStyle.italic,
@@ -738,7 +738,7 @@ class SettingsScreen extends StatelessWidget {
                     color: isDarkMode ? Colors.grey[800] : Colors.grey[200]),
                 _AboutRow(
                   label: 'Copyright',
-                  value: '© 2026 Movie Hub',
+                  value: '© 2027 Movie Hub',
                   isDarkMode: isDarkMode,
                 ),
                 Divider(
@@ -1269,7 +1269,7 @@ class _Footer extends StatelessWidget {
     return Column(
       children: [
         Text(
-          '© 2026 Movie Hub. All rights reserved.',
+          '© 2027 Movie Hub. All rights reserved.',
           style: TextStyle(
               fontSize: 13,
               color: isDarkMode ? Colors.grey[700] : Colors.grey[400]),
